@@ -906,6 +906,15 @@ function criarPedidoRapido() {
     : { status: 'pendente', pagoEm: null, via: null });
   if (antigo && antigo.status === 'pago' && pedido.status === 'pago' && Math.abs(totalPedido(pedido) - totalPedido(antigo)) > 0.005 &&
       !confirm(`Esse pedido já está pago e o total vai mudar de ${fmt(totalPedido(antigo))} para ${fmt(totalPedido(pedido))}. Ele continua como pago. Salvar?`)) return;
+  // estoque: pedidos entregues antes desta atualização (sem "baixas") não são mexidos
+  const resumo = l => JSON.stringify(l.map(i => [i.nome, i.qtd]));
+  const jaEntregue = antigo && antigo.entregue;
+  if (!entregue) { devolver(pedido.baixas); pedido.baixas = []; pedido.faltou = []; }
+  else if (!jaEntregue) Object.assign(pedido, darBaixa(pedido.itens));
+  else if (antigo.baixas && resumo(antigo.itens) !== resumo(pedido.itens)) {
+    devolver(antigo.baixas);
+    Object.assign(pedido, darBaixa(pedido.itens));
+  }
   limparForm();
   gravarPedido(pedido);
   render();
@@ -925,11 +934,45 @@ function togglePago(id) {
   gravarPedido(o);
 }
 
+// Baixa automática: tira os salgados prontos dos lotes (o que vence antes sai primeiro).
+// A matéria-prima já saiu quando o lote foi lançado.
+function darBaixa(itens) {
+  const precisa = new Map();
+  itens.forEach(i => (composicao(i.nome) || []).filter(x => x.id.startsWith('rec_'))
+    .forEach(x => precisa.set(x.id, (precisa.get(x.id) || 0) + x.qtd * i.qtd)));
+  const baixas = [], faltou = [], hoje = dataISO(Date.now());
+  let meio = 0; // sortido de 5 dá 2,5 de cada sabor
+  precisa.forEach((n, receita) => {
+    let q = Math.floor(n + meio);
+    meio += n - q;
+    extra.lote.filter(l => l.receita === receita && l.resta > 0 && !(l.validade < hoje))
+      .sort((a, b) => a.validade.localeCompare(b.validade)).forEach(l => {
+        const usa = Math.min(l.resta, q);
+        if (usa <= 0) return;
+        q -= usa;
+        l.resta -= usa;
+        baixas.push({ lote: l.id, qtd: usa });
+        gravar('lote', l);
+      });
+    if (q > 0) faltou.push(q + ' ' + (achar(receita)?.nome || '?'));
+  });
+  return { baixas, faltou };
+}
+
+function devolver(baixas) {
+  (baixas || []).forEach(b => {
+    const l = extra.lote.find(x => x.id === b.lote);
+    if (l) { l.resta += b.qtd; gravar('lote', l); }
+  });
+}
+
 function toggleEntregue(id) {
   const o = state.orders.find(x => x.id === id);
   if (!o) return;
   o.entregue = !o.entregue;
   o.entregueEm = o.entregue ? Date.now() : null;
+  if (o.entregue) Object.assign(o, darBaixa(o.itens));
+  else { devolver(o.baixas); o.baixas = []; o.faltou = []; }
   gravarPedido(o);
 }
 
@@ -998,6 +1041,8 @@ function renderSemana() {
 
 function excluir(id) {
   if (!confirm('Excluir este pedido?')) return;
+  const o = state.orders.find(x => x.id === id);
+  if (o?.baixas?.length && confirm('Devolver os salgados deste pedido ao estoque?\nOK = sim, foi lançado errado · Cancelar = não, foram entregues')) devolver(o.baixas);
   col.doc(id).delete().catch(falhou);
 }
 
@@ -1087,6 +1132,7 @@ const cartao = o => `
       <div class="items">${o.itens.map(i => `${i.qtd}x ${esc(i.nome)} (${fmt(i.preco)})`).join(' · ')}</div>
       ${o.obs ? `<div class="obs">Obs.: ${esc(o.obs)}</div>` : ''}
       <div class="total">Total: ${fmt(totalPedido(o))}</div>
+      ${o.faltou?.length ? `<div class="muted">Sem lote no estoque para: ${esc(o.faltou.join(', '))}</div>` : ''}
       <div class="actions">
         <button class="small ${o.status === 'pago' ? 'secondary' : 'green'}" onclick="togglePago('${o.id}')">${o.status === 'pago' ? 'Desfazer pagamento' : 'Marcar como pago'}</button>
         <button class="small secondary" onclick="toggleEntregue('${o.id}')">${o.entregue ? 'Desfazer entrega' : 'Marcar como entregue'}</button>
