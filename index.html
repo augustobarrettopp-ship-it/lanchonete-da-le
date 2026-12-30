@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lanches da Le</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f4f1ec; color: #222; }
+  header { background: #9f2d20; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  header h1 { margin: 0; font-size: 20px; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  section { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { margin: 0 0 12px; font-size: 17px; }
+  .muted { color: #777; font-size: 13px; }
+  textarea, input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  button { padding: 10px 14px; border: none; border-radius: 8px; background: #9f2d20; color: #fff; font-size: 14px; cursor: pointer; font-weight: 600; }
+  button.secondary { background: #ddd; color: #222; }
+  button.green { background: #27ae60; }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1 1 auto; }
+  .tela { display: grid; gap: 16px; }
+  .tela[hidden] { display: none; }
+  .nav { display: flex; gap: 6px; }
+  .nav .tab { flex: 1; }
+  .resumo { text-align: center; }
+  .resumo b { display: block; font-size: 30px; margin: 4px 0; }
+  summary { cursor: pointer; font-weight: 700; font-size: 16px; padding: 4px 0; }
+  .semana-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; margin-bottom: 8px; }
+  .semana-nav h2 { margin: 0; }
+  .cliente { border: 2px solid #e67e22; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .cliente summary { margin-top: 8px; font-size: 14px; }
+  .cliente .order { margin: 8px 0 0; }
+  .link { background: none; color: #9f2d20; padding: 4px 0; margin-top: 6px; }
+  #quickObs { margin-top: 8px; }
+  .obs { font-size: 13px; color: #8a5a00; margin: -4px 0 8px; white-space: pre-line; }
+  [hidden] { display: none !important; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chips:empty { display: none; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 15px; }
+  .item span { flex: 1; }
+  .item b { min-width: 24px; text-align: center; }
+  .item button { width: 44px; padding: 8px 0; font-size: 18px; }
+  #escolhidos { font-weight: 700; margin: 10px 0; font-size: 14px; }
+  .producao { background: #faf7f2; border: 2px dashed #9f2d20; border-radius: 12px; padding: 12px; margin-bottom: 12px; font-size: 15px; }
+  .producao div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  .producao .obs { display: block; margin: 0; }
+  .nav { flex-wrap: wrap; }
+  .nav .tab { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .totais { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .stat { background: #faf7f2; border-radius: 10px; padding: 10px; text-align: center; font-size: 13px; }
+  .stat b { display: block; font-size: 19px; margin: 4px 0; }
+  .conta { border: 1px solid #e5e0d8; border-left: 6px solid #27ae60; border-radius: 10px; padding: 12px; margin-bottom: 10px; font-size: 14px; }
+  .conta.devendo { border-left-color: #e67e22; }
+  .conta p { margin: 6px 0; }
+  .conta summary { font-size: 14px; margin-top: 6px; }
+  .lanc { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .nav { display: grid; grid-template-columns: repeat(3, 1fr); }
+  #mpAbas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  #mpAbas .tab { padding: 10px 2px; font-size: 13px; }
+  .est { display: grid; gap: 16px; }
+  .est label { display: block; font-size: 13px; color: #555; margin-bottom: 8px; }
+  .est label input, .est label select { margin-top: 3px; display: block; }
+  .est details { border-bottom: 1px solid #eee; padding: 8px 0; }
+  .est input.qtd { width: 90px; }
+  .lote { border: 1px solid #e5e0d8; border-left: 6px solid #27ae60; border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 14px; }
+  .lote.vencendo { border-left-color: #e67e22; background: #fef5e7; }
+  .lote.vencido { border-left-color: #9f2d20; background: #fadbd8; }
+  .neg { color: #9f2d20; }
+  .ok { color: #1e8449; }
+  .barra-linha { margin-bottom: 10px; font-size: 14px; }
+  .barra-texto { display: flex; justify-content: space-between; gap: 8px; }
+  .barra { height: 12px; background: #eee; border-radius: 6px; overflow: hidden; margin-top: 3px; }
+  .barra div { height: 100%; background: #9f2d20; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab { background: #eee; color: #333; }
+  .tab.active { background: #222; color: #fff; }
+  .order { border: 1px solid #e5e0d8; border-left: 6px solid #e67e22; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .order.paid { border-left-color: #27ae60; background: #f6fcf8; }
+  .order-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .order-name { font-weight: 700; font-size: 16px; }
+  .badge { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: #fdebd0; color: #a04000; font-weight: 600; }
+  .badge.paid { background: #d5f5e3; color: #1e8449; }
+  .badge.entregue { background: #d6eaf8; color: #1f618d; }
+  .badge.naoentregue { background: #eee; color: #555; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; cursor: pointer; }
+  .check input { width: 20px; height: 20px; flex: none; }
+  .items { margin: 8px 0; font-size: 14px; color: #444; }
+  .total { font-weight: 700; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .msg { margin-top: 8px; padding: 10px; border-radius: 8px; font-size: 14px; white-space: pre-line; }
+  .msg.ok { background: #d5f5e3; color: #1e8449; }
+  .msg.err { background: #fadbd8; color: #922b21; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 6px 4px; border-bottom: 1px solid #eee; }
+  .empty { text-align: center; color: #999; padding: 20px; }
+  #status { width: 100%; font-size: 13px; }
+  @media (max-width: 600px) {
+    main { padding: 10px; }
+    input, textarea, select { font-size: 16px; }
+    button { min-height: 44px; }
+    #menuTable input { width: 76px !important; }
+    #novoPreco, #novaCat { max-width: none !important; }
+  }
+  /* identidade Lanches da Le */
+  body { background: #f7f5f2; color: #24201d; }
+  header { background: #fff; color: #24201d; border-bottom: 3px solid #9f2d20; }
+  header h1 { display: flex; align-items: center; gap: 10px; font-size: 19px; letter-spacing: -.01em; }
+  .logo { width: 36px; height: 36px; border-radius: 50%; background: #9f2d20; color: #fff; display: grid; place-items: center; font: 700 16px Georgia, serif; }
+  header #hoje { color: #7a726b !important; }
+  header #status { color: #7a726b; font-size: 12px; }
+  section { box-shadow: none; border: 1px solid #e9e4de; border-radius: 14px; }
+  h2 { font-size: 16px; }
+  button { border-radius: 10px; }
+  button.secondary, .tab { background: #f1ede8; color: #3b3430; }
+  .tab.active { background: #9f2d20; color: #fff; }
+  .nav { background: #fff; border: 1px solid #e9e4de; border-radius: 14px; padding: 6px; }
+  .nav .tab { background: transparent; }
+  .nav .tab.active { background: #9f2d20; }
+  input, select, textarea { border-color: #ddd6cf; background: #fff; border-radius: 10px; }
+  .resumo b { color: #9f2d20; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="logo">Le</span>Lanches da Le</h1>
+  <span id="hoje" class="muted" style="color:#fbe9e7"></span>
+  <span id="status">Conectando...</span>
+</header>
+
+<main>
+
+  <nav class="nav">
+    <button class="tab active" onclick="abrirTela('pedidos', this)">Pedidos</button>
+    <button class="tab" onclick="abrirTela('contas', this)">Contabilidade</button>
+    <button class="tab" onclick="abrirTela('semana', this)">Métricas</button>
+    <button class="tab" onclick="abrirTela('estoque', this)">Estoque</button>
+    <button class="tab" onclick="abrirTela('materia', this)">Matéria-prima</button>
+    <button class="tab" onclick="abrirTela('cardapio', this)">Cardápio</button>
+  </nav>
+
+  <div class="tela" id="tela-pedidos">
+  <section class="resumo">
+    <div id="rsTitulo" class="muted">Vendido hoje</div>
+    <b id="rsValor">R$ 0,00</b>
+    <div id="rsDetalhe" class="muted"></div>
+  </section>
+
+  <section>
+    <h2 id="formTitulo">Novo pedido</h2>
+    <input id="quickInput" placeholder="Nome do cliente" autocomplete="off" oninput="sugerirNomes()" />
+    <div class="chips" id="sugestoes"></div>
+    <div class="chips" id="categorias"></div>
+    <div id="itensForm"></div>
+    <div id="escolhidos"></div>
+    <label class="check"><input type="checkbox" id="quickEntregue" /> Já foi entregue</label>
+    <label class="check"><input type="checkbox" id="quickPago" /> Já foi pago</label>
+    <button type="button" class="link" id="btObs" onclick="mostrarObs()">+ Adicionar observação</button>
+    <input id="quickObs" placeholder="Ex.: sortido sem frango, mini pizza sem cebola" hidden />
+    <button id="btSalvar" style="width:100%;margin-top:8px" onclick="criarPedidoRapido()">Salvar pedido</button>
+    <button type="button" class="link" id="btCancelar" onclick="limparForm()" hidden>Cancelar edição</button>
+    <div id="quickMsg"></div>
+  </section>
+
+  <section>
+    <details>
+    <summary>Conferir Pix recebido</summary>
+    <p class="muted">Cole aqui a notificação de Pix/pagamento que chegou no seu celular (ex.: <i>"Pix recebido de Leandro Silva R$ 18,00"</i>). O app procura o pedido pendente com esse nome e valor e marca como pago.</p>
+    <textarea id="bankInput" placeholder="Pix recebido de Leandro Silva no valor de R$ 18,00"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="green" onclick="processarPagamento()">Conferir e dar baixa</button>
+    </div>
+    <div id="bankMsg"></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Pedidos</h2>
+    <div class="tabs">
+      <button class="tab filtro active" onclick="setFiltro('todos', this)">Todos</button>
+      <button class="tab filtro" onclick="setFiltro('entregar', this)">A entregar</button>
+      <button class="tab filtro" onclick="setFiltro('receber', this)">A receber</button>
+      <button class="tab filtro" onclick="setFiltro('pago', this)">Pagos</button>
+    </div>
+    <div id="lista"></div>
+  </section>
+  </div>
+
+  <div class="tela" id="tela-contas" hidden>
+  <section>
+    <h2>Contabilidade</h2>
+    <div class="totais" id="ctTotais"></div>
+    <input id="ctBusca" placeholder="Buscar cliente" autocomplete="off" oninput="renderContas()" />
+  </section>
+  <div id="ctLista"></div>
+  </div>
+
+  <div class="tela" id="tela-semana" hidden>
+  <section>
+    <div class="semana-nav">
+      <button class="secondary" aria-label="Semana anterior" onclick="mudarSemana(-1)">‹</button>
+      <h2 id="semTitulo"></h2>
+      <button class="secondary" id="semProx" aria-label="Próxima semana" onclick="mudarSemana(1)">›</button>
+    </div>
+    <div id="semResumo"></div>
+  </section>
+  <section>
+    <h2>Lucro x custos da semana</h2>
+    <div id="semLucro"></div>
+  </section>
+  <section>
+    <h2>Unidades vendidas por item</h2>
+    <div id="semGrafico"></div>
+  </section>
+  </div>
+
+  <div class="tela" id="tela-estoque" hidden>
+  <div id="estBody" class="est"></div>
+  </div>
+
+  <div class="tela" id="tela-materia" hidden>
+  <div id="mpAbas">
+    <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
+    <button class="tab" data-p="comprar" onclick="abrirParte('comprar')">O que comprar</button>
+    <button class="tab" data-p="receitas" onclick="abrirParte('receitas')">Receitas</button>
+    <button class="tab" data-p="gastos" onclick="abrirParte('gastos')">Gastos e notas</button>
+  </div>
+  <div id="mpBody" class="est"></div>
+  </div>
+
+  <div class="tela" id="tela-cardapio" hidden>
+  <section>
+    <h2>Cardápio e preços</h2>
+    <table id="menuTable"></table>
+    <div class="row" style="margin-top:12px">
+      <input id="novoNome" placeholder="Nome (ex.: Croquete)" />
+      <input id="novoPreco" placeholder="Preço (ex.: 6,50)" style="max-width:140px" />
+      <select id="novaCat" style="max-width:150px">
+        <option>Salgados</option><option>Pastéis</option><option>Lanches</option><option>Bebidas</option><option>Doces</option>
+      </select>
+      <button class="secondary" onclick="adicionarItemMenu()">Adicionar</button>
+    </div>
+  </section>
+  </div>
+
+</main>
+
+<script>
+const KEY = 'pedidos_lanchonete_v1';
+const fmt = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const parsePreco = s => parseFloat(String(s).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.')) || 0;
+
+const novosProdutos = [
+  { id: 9, nome: 'Bandeja de pastel sem fritar (10un)', preco: 20.00, cat: 'Pastéis' },
+  { id: 10, nome: 'Bandeja de pastel frita (10un)', preco: 25.00, cat: 'Pastéis' },
+  { id: 11, nome: 'Cachorro-quente', preco: 10.00, cat: 'Lanches' },
+  { id: 12, nome: 'Hambúrguer', preco: 10.00, cat: 'Lanches' }
+];
+
+const defaults = {
+  versaoMenu: 2,
+  menu: [
+    { id: 1, nome: 'Coxinha', preco: 6.00, cat: 'Salgados' },
+    { id: 2, nome: 'Esfiha', preco: 7.00, cat: 'Salgados' },
+    { id: 3, nome: 'Kibe', preco: 6.50, cat: 'Salgados' },
+    { id: 4, nome: 'Pastel', preco: 7.00, cat: 'Salgados' },
+    { id: 5, nome: 'Empada', preco: 5.50, cat: 'Salgados' },
+    { id: 6, nome: 'Enrolado de salsicha', preco: 5.00, cat: 'Salgados' },
+    { id: 7, nome: 'Refrigerante lata', preco: 6.00, cat: 'Bebidas' },
+    { id: 8, nome: 'Suco natural', preco: 8.00, cat: 'Bebidas' },
+    ...novosProdutos
+  ],
+  orders: [],
+  nextId: 100
+};
+
+firebase.initializeApp({
+  apiKey: "AIzaSyD4Ab4-8sgV6aIu80IWbkDJjDHhuyGODfk",
+  authDomain: "lanchonete-caff1.firebaseapp.com",
+  projectId: "lanchonete-caff1",
+  storageBucket: "lanchonete-caff1.firebasestorage.app",
+  messagingSenderId: "1067355835197",
+  appId: "1:1067355835197:web:88ba0d44761eaafb41d354"
+});
+const db = firebase.firestore();
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+const col = db.collection('lanchonete');
+let state = { menu: defaults.menu.map(p => ({ ...p })), orders: [] };
+
+let filtro = 'todos';
+
+function status(t) { document.getElementById('status').textContent = t; }
+function falhou(e) {
+  status('🔴 Erro ao salvar ou sincronizar');
+  alert('Erro no Firebase: ' + e.message);
+}
+const gravarPedido = o => col.doc(o.id).set({ ...o, tipo: 'pedido' }).catch(falhou);
+const gravarMenu = () => { col.doc('menu').set({ tipo: 'menu', itens: state.menu }).catch(falhou); };
+
+// Envia uma única vez os pedidos que estavam guardados neste navegador (versão antiga)
+function migrar() {
+  let antigo = null;
+  try {
+    if (localStorage.getItem(KEY + '_migrado')) return;
+    antigo = JSON.parse(localStorage.getItem(KEY) || 'null');
+  } catch (e) { return; }
+  if (!antigo) return;
+  const lote = db.batch();
+  (antigo.orders || []).forEach(o => {
+    const id = 'antigo_' + o.criado + '_' + o.id;
+    lote.set(col.doc(id), { ...o, id, tipo: 'pedido' });
+  });
+  if (antigo.menu) lote.set(col.doc('menu'), { tipo: 'menu', itens: antigo.menu });
+  lote.commit().then(() => {
+    localStorage.setItem(KEY + '_migrado', '1');
+    alert((antigo.orders || []).length + ' pedido(s) antigo(s) enviados para a internet.');
+  }).catch(falhou);
+}
+
+function ouvir() {
+  col.onSnapshot({ includeMetadataChanges: true }, snap => {
+    const orders = [];
+    let menu = null;
+    Object.values(extra).forEach(l => l.length = 0);
+    snap.forEach(d => {
+      const x = d.data();
+      if (x.tipo === 'menu') menu = x.itens;
+      else if (x.tipo === 'pedido') orders.push(x);
+      else if (extra[x.tipo]) extra[x.tipo].push(x);
+    });
+    state.orders = orders.sort((a, b) => b.criado - a.criado);
+    if (menu) state.menu = menu;
+    status(snap.metadata.fromCache || snap.metadata.hasPendingWrites ? '🟡 Aguardando internet...' : '🟢 Sincronizado');
+    // não redesenha o cardápio enquanto alguém digita um preço
+    render();
+  }, falhou);
+}
+
+// ===== ESTOQUE, LOTES, RECEITAS E CUSTOS =====
+// un: g e ml usam preço por kg/litro; un e colher usam preço por unidade
+const INSUMOS = [
+  ['frango','Frango temperado','g',20], ['mussarela','Mussarela','g',40], ['presunto','Presunto','g',26],
+  ['tomate','Tomate','g',17.99], ['cebola','Cebola','g',10.99], ['carne','Carne moída','g',35],
+  ['milho','Milho verde (pacote)','un',0], ['farinha','Farinha de trigo','g',3.98], ['margarina','Margarina 80%','g',19],
+  ['caldo','Caldo de galinha (tablete)','un',7 / 6], ['salg','Sal','g',6], ['acafraog','Açafrão','g',100],
+  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','Embalagem','un',0.3], ['filme','Insulfilme (metro)','un',0.05]
+].map(([id, nome, un, preco]) => ({ id: 'ins_' + id, nome, un, preco }));
+const rec = (id, nome, rende, un, itens, produto = '') => ({ id: 'rec_' + id, nome, rende, un, produto,
+  itens: itens.map(([ref, qtd]) => ({ ref, qtd })) });
+const RECEITAS = [
+  rec('massa', 'Massa de risoles', 2380, 'g', [['ins_agua',1500],['ins_farinha',1000],['ins_margarina',100],['ins_caldo',2],['ins_salg',15],['ins_acafraog',7]]),
+  rec('rfrango', 'Recheio de frango', 1364, 'g', [['ins_frango',758],['ins_mussarela',300],['ins_tomate',278]]),
+  rec('rcarne', 'Recheio de carne', 0, 'g', [['ins_carne',1000],['ins_cebola',300],['ins_tomate',275],['ins_milho',1],['ins_alho',0],['ins_salg',0],['ins_coloral',0]]),
+  rec('rpizza', 'Recheio de pizza', 1020, 'g', [['ins_mussarela',515],['ins_presunto',500]]),
+  ...['frango', 'carne', 'pizza'].map(sabor => rec('ris' + sabor, 'Risoles de ' + sabor, 1, 'un',
+    [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1]]))
+];
+
+const extra = { insumo: [], receita: [], mov: [], lote: [] };
+const mesclar = (base, salvos) => {
+  const m = new Map(base.map(x => [x.id, x]));
+  salvos.forEach(x => m.set(x.id, x));
+  return [...m.values()].filter(x => !x.removido);
+};
+const insumos = () => mesclar(INSUMOS, extra.insumo).filter(i => !ANTIGOS.includes(i.id));
+const COLHER = { ins_sal: ['ins_salg', 15], ins_acafrao: ['ins_acafraog', 7] };
+const ANTIGOS = ['ins_cheiro', 'ins_sal', 'ins_acafrao'];
+const receitas = () => mesclar(RECEITAS, extra.receita).map(r => ({ ...r, itens: r.itens.filter(i => i.ref !== 'ins_cheiro')
+  .map(i => COLHER[i.ref] ? { ref: COLHER[i.ref][0], qtd: i.qtd * COLHER[i.ref][1] } : i) }));
+const achar = id => insumos().find(x => x.id === id) || receitas().find(x => x.id === id);
+const novoId = p => p + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+const gravar = (tipo, x) => col.doc(x.id).set({ ...x, tipo }).catch(falhou);
+
+const fator = un => un === 'g' || un === 'ml' ? 1000 : 1;
+const numero = n => (Math.round(n * 100) / 100).toLocaleString('pt-BR');
+function qtdTexto(n, un) {
+  if ((un === 'g' || un === 'ml') && Math.abs(n) >= 1000) return numero(n / 1000) + (un === 'g' ? ' kg' : ' L');
+  return numero(n) + ' ' + (un === 'colher' ? 'colher(es)' : un);
+}
+// converte o que foi digitado (kg, g, L, ml, un) para a unidade do insumo; null se não combinar
+function converter(n, digitada, un) {
+  const d = norm(digitada).replace(/s$/, '');
+  if (!d) return n * fator(un);
+  if (un === 'g') return d === 'kg' ? n * 1000 : d === 'g' ? n : null;
+  if (un === 'ml') return d === 'l' || d === 'litro' ? n * 1000 : d === 'ml' ? n : null;
+  return ['un', 'unidade', 'pct', 'pacote', 'tablete', 'colher', 'colhere'].includes(d) ? n : null;
+}
+const dataISO = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+const dataBR = iso => iso ? iso.split('-').reverse().join('/') : '';
+const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+const emEstoque = id => extra.mov.filter(m => m.ins === id).reduce((s, m) => s + m.qtd, 0);
+
+// Abre uma receita até chegar nas matérias-primas. usaLotes desconta o que já está pronto.
+function explodir(id, qtd, total, faltaReceita, sobras, visto = []) {
+  const r = receitas().find(x => x.id === id);
+  if (!r) { total.set(id, (total.get(id) || 0) + qtd); return; }
+  if (sobras) {
+    if (!sobras.has(id)) sobras.set(id, extra.lote.filter(l => l.receita === id && !(l.validade < dataISO(Date.now()))).reduce((s, l) => s + l.resta, 0));
+    const usa = Math.min(sobras.get(id), qtd);
+    sobras.set(id, sobras.get(id) - usa);
+    qtd -= usa;
+  }
+  if (qtd <= 0) return;
+  if (!r.rende || visto.includes(id)) { faltaReceita.add(r.nome + ' (sem rendimento)'); return; }
+  r.itens.forEach(i => explodir(i.ref, i.qtd * qtd / r.rende, total, faltaReceita, sobras, [...visto, id]));
+}
+const receitaDoProduto = nome => receitas().find(r => r.un === 'un' && norm(r.produto || r.nome).replace(/ de /g, ' ') === norm(nome).replace(/ de /g, ' '));
+
+const PERDA = 1.01; // até 1% de perda
+// O que vai em um item do cardápio. Pastel e risoles são a mesma coisa.
+function composicao(nome) {
+  const n = norm(nome);
+  if (!/pastel|pasteis|risol/.test(n)) {
+    const r = receitaDoProduto(nome);
+    return r ? [{ id: r.id, qtd: 1 }] : null;
+  }
+  const escolhida = receitas().find(r => r.un === 'un' && r.produto === nome);
+  const m = n.match(/(\d+)\s*un/) || n.match(/\bft\s*(\d+)/);
+  const unidades = m ? +m[1] : /pastel|pasteis|bandeja/.test(n) ? 10 : 1;
+  let sabores = /sortid/.test(n) ? ['carne', 'pizza'] : ['frango', 'carne', 'pizza'].filter(x => n.includes(x)).slice(0, 1);
+  const partes = escolhida ? [{ id: escolhida.id, qtd: unidades }]
+    : sabores.map(x => ({ id: 'rec_ris' + x, qtd: unidades / sabores.length }));
+  if (!partes.length) return null;
+  // óleo só para os fritos: 2 litros a cada 100
+  if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) partes.push({ id: 'ins_oleo', qtd: 20 * unidades });
+  return partes;
+}
+
+// lançamento de dívida não é produto
+const ehDivida = nome => norm(nome) === 'divida';
+
+// Matéria-prima necessária para uma lista de pedidos
+function necessidade(pedidos, usaLotes) {
+  const total = new Map(), semReceita = new Set(), sobras = usaLotes ? new Map() : null;
+  let custo = 0, vendaComReceita = 0;
+  pedidos.forEach(o => o.itens.forEach(i => {
+    if (ehDivida(i.nome)) return;
+    const partes = composicao(i.nome);
+    if (!partes) return semReceita.add(i.nome);
+    const parcial = new Map(), faltou = new Set();
+    partes.forEach(x => explodir(x.id, x.qtd * i.qtd, parcial, faltou, sobras));
+    faltou.forEach(f => semReceita.add(f));
+    parcial.forEach((q, id) => parcial.set(id, q * PERDA));
+    parcial.forEach((q, id) => total.set(id, (total.get(id) || 0) + q));
+    if (!faltou.size) {
+      vendaComReceita += i.qtd * i.preco;
+      parcial.forEach((q, id) => { const x = achar(id); if (x) custo += q / fator(x.un) * x.preco; });
+    }
+  }));
+  return { total, semReceita, custo, vendaComReceita };
+}
+
+// ----- ações -----
+function lancarCompra(ins, qtd, valor, validade) {
+  gravar('mov', { id: novoId('mov'), ins: ins.id, qtd, valor, validade: validade || '', data: dataISO(Date.now()) });
+  if (valor > 0 && qtd > 0) gravar('insumo', { ...ins, preco: valor / (qtd / fator(ins.un)) });
+}
+
+function salvarCompra() {
+  const v = id => document.getElementById(id).value.trim();
+  const ins = insumos().find(x => x.id === v('cpIns'));
+  const qtd = converter(parsePreco(v('cpQtd')), v('cpUn'), ins.un);
+  if (!qtd) return alert('Confira a quantidade e a unidade (' + ins.nome + ' é em ' + (ins.un === 'g' ? 'kg ou g' : ins.un) + ').');
+  document.activeElement.blur();
+  lancarCompra(ins, qtd, parsePreco(v('cpValor')), v('cpVal'));
+  renderEstoque(true);
+}
+
+// Nota fiscal: uma linha por item -> nome; quantidade; valor total; validade
+function importarNota() {
+  const erros = [], ok = [], novos = [];
+  document.getElementById('nota').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(linha => {
+    const [nome, q, valor, val] = linha.split(';').map(x => (x || '').trim());
+    const m = (q || '').match(/^([\d.,]+)\s*([a-zA-Z]*)$/);
+    if (!nome || !m) return erros.push(linha);
+    let ins = insumos().concat(novos).find(i => norm(i.nome) === norm(nome) || norm(i.nome).startsWith(norm(nome) + ' '));
+    const u = norm(m[2]);
+    if (!ins) {
+      ins = { id: novoId('ins'), nome, un: ['kg', 'g'].includes(u) ? 'g' : ['l', 'ml'].includes(u) ? 'ml' : 'un', preco: 0 };
+      novos.push(ins);
+    }
+    const qtd = converter(parsePreco(m[1]), m[2], ins.un);
+    const iso = (val || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!qtd || (val && !iso)) return erros.push(linha);
+    ok.push([ins, qtd, parsePreco(valor || '0'), iso ? `${iso[3]}-${iso[2]}-${iso[1]}` : '']);
+  });
+  const total = parsePreco(document.getElementById('notaTotal').value);
+  const outros = total - ok.reduce((s, a) => s + a[2], 0);
+  if (total && outros < -0.005) erros.push('A soma dos itens passa do total da nota.');
+  if (erros.length || (!ok.length && !total)) return mostra(document.getElementById('notaMsg'), 'Nada foi lançado. Confira:\n' + (erros.join('\n') || 'nenhuma linha'), false);
+  novos.forEach(i => gravar('insumo', i));
+  ok.forEach(a => lancarCompra(...a));
+  if (outros > 0.005) gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: outros, data: dataISO(Date.now()) });
+  document.getElementById('nota').value = '';
+  document.getElementById('notaTotal').value = '';
+  mostra(document.getElementById('notaMsg'), 'Nota lançada: ' + ok.length + ' item(ns) de matéria-prima.', true);
+}
+
+// "Tenho X agora": registra a diferença como ajuste
+function contar(id) {
+  const ins = insumos().find(x => x.id === id);
+  const t = prompt(`Quanto você tem de ${ins.nome} agora? (ex.: ${ins.un === 'g' ? '2,5 kg ou 300 g' : ins.un === 'ml' ? '2 L' : '3'})`);
+  if (t === null) return;
+  const m = t.trim().match(/^([\d.,]+)\s*([a-zA-Z]*)$/);
+  const qtd = m ? converter(parsePreco(m[1]), m[2] || (ins.un === 'g' || ins.un === 'ml' ? ins.un : ''), ins.un) : null;
+  if (qtd === null) return alert('Não entendi a quantidade.');
+  gravar('mov', { id: novoId('mov'), ins: id, qtd: qtd - emEstoque(id), valor: 0, ajuste: true, data: dataISO(Date.now()) });
+  renderEstoque(true);
+}
+
+function salvarLote() {
+  const v = id => document.getElementById(id).value.trim();
+  const r = receitas().find(x => x.id === v('ltRec'));
+  const qtd = parsePreco(v('ltQtd')), data = v('ltData'), validade = v('ltVal');
+  if (!qtd || !data || !validade) return alert('Informe quantidade, data e validade.');
+  if (!r.rende) return alert('Primeiro informe o rendimento de "' + r.nome + '" na parte Receitas.');
+  if (validade < data) return alert('A validade está antes da data do lote.');
+  const id = novoId('lote'), usados = [];
+  // usa primeiro o que já está pronto (lote que vence antes); o resto sai da matéria-prima
+  const consumir = (ref, q, visto) => {
+    const sub = receitas().find(x => x.id === ref);
+    if (!sub) return void gravar('mov', { id: novoId('mov'), ins: ref, qtd: -q, valor: 0, lote: id, data });
+    extra.lote.filter(l => l.receita === ref && l.resta > 0 && !(l.validade < data))
+      .sort((a, b) => a.validade.localeCompare(b.validade)).forEach(l => {
+        const usa = Math.min(l.resta, q);
+        if (usa <= 0) return;
+        q -= usa;
+        usados.push({ lote: l.id, qtd: usa });
+        gravar('lote', { ...l, resta: l.resta - usa });
+      });
+    if (q > 0 && sub.rende && !visto.includes(ref)) sub.itens.forEach(i => consumir(i.ref, i.qtd * q / sub.rende, [...visto, ref]));
+  };
+  r.itens.forEach(i => consumir(i.ref, i.qtd * qtd / r.rende, [r.id]));
+  document.activeElement.blur();
+  gravar('lote', { id, receita: r.id, nome: r.nome, un: r.un, qtd, resta: qtd, data, validade, usados });
+  renderEstoque(true);
+}
+
+function baixarLote(id) {
+  const l = extra.lote.find(x => x.id === id);
+  const t = prompt(`Quanto SOBRA do lote ${dataBR(l.data).slice(0, 5)} de ${l.nome}? (em ${l.un}; 0 se acabou)`, numero(l.resta).replace(/\./g, ''));
+  if (t === null || !/\d/.test(t)) return;
+  gravar('lote', { ...l, resta: parsePreco(t) });
+  renderEstoque(true);
+}
+
+// apagar um lote lançado errado devolve o que ele tinha usado
+function apagarLote(id) {
+  const l = extra.lote.find(x => x.id === id);
+  if (!confirm('Apagar este lote (lançado errado)? A matéria-prima volta para o estoque.')) return;
+  (l.usados || []).forEach(u => { const o = extra.lote.find(x => x.id === u.lote); if (o) gravar('lote', { ...o, resta: o.resta + u.qtd }); });
+  extra.mov.filter(m => m.lote === id).forEach(m => col.doc(m.id).delete().catch(falhou));
+  col.doc(id).delete().catch(falhou);
+}
+
+function mudarReceita(id, campo, valor, idx) {
+  const r = JSON.parse(JSON.stringify(receitas().find(x => x.id === id)));
+  if (campo === 'qtd') r.itens[idx].qtd = parsePreco(valor);
+  else if (campo === 'tirar') r.itens.splice(idx, 1);
+  else if (campo === 'novo') { if (!valor) return; r.itens.push({ ref: valor, qtd: 0 }); }
+  else if (campo === 'rende') r.rende = parsePreco(valor);
+  else r[campo] = valor;
+  document.activeElement.blur();
+  gravar('receita', r);
+  renderEstoque(true);
+}
+
+function novaReceita() {
+  const nome = (prompt('Nome da receita (ex.: Risoles de carne):') || '').trim();
+  if (!nome) return;
+  const unidade = confirm('É um salgado vendido por unidade?\nOK = sim · Cancelar = massa ou recheio (em gramas)');
+  const id = novoId('rec');
+  abertas.add(id);
+  gravar('receita', { id, nome, rende: unidade ? 1 : 0, un: unidade ? 'un' : 'g', produto: '', itens: [] });
+  renderEstoque(true);
+}
+
+// ----- telas -----
+let parte = 'insumos', base = 'entregar';
+const abertas = new Set();
+const opcoes = (lista, sel) => lista.map(x => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+
+function abrirParte(p) { parte = p; document.activeElement.blur(); renderEstoque(true); }
+
+function renderEstoque(forcar) {
+  renderParte(document.getElementById('estBody'), telaLotes, forcar);
+  document.querySelectorAll('#mpAbas button').forEach(b => b.classList.toggle('active', b.dataset.p === parte));
+  renderParte(document.getElementById('mpBody'), { insumos: telaInsumos, comprar: telaComprar, receitas: telaReceitas, gastos: () => telaNota() + telaGastos() }[parte], forcar);
+}
+
+function renderParte(el, tela, forcar) {
+  // não apaga o que está sendo digitado
+  const foco = document.activeElement;
+  if (!forcar && foco && foco.closest && foco.closest('.est') === el && /INPUT|SELECT|TEXTAREA/.test(foco.tagName)) return;
+  const guardado = {};
+  el.querySelectorAll('input[id], select[id], textarea[id]').forEach(c => guardado[c.id] = c.value);
+  el.innerHTML = tela();
+  Object.entries(guardado).forEach(([id, v]) => { const c = document.getElementById(id); if (c && v) c.value = v; });
+}
+
+function telaLotes() {
+  const hoje = dataISO(Date.now());
+  const ativos = extra.lote.filter(l => l.resta > 0).sort((a, b) => a.validade.localeCompare(b.validade));
+  return `<section><h2>Novo lote produzido</h2>
+    <label>O que foi feito<select id="ltRec">${opcoes(receitas())}</select></label>
+    <label>Quantidade (gramas para massa e recheio, unidades para salgado)<input id="ltQtd" inputmode="decimal" placeholder="Ex.: 2380"></label>
+    <label>Data do lote<input type="date" id="ltData" value="${hoje}"></label>
+    <label>Validade<input type="date" id="ltVal"></label>
+    <button onclick="salvarLote()">Salvar lote</button></section>
+    <section><h2>Lotes guardados</h2>${ativos.map(l => {
+      const parado = Math.max(0, diasEntre(l.data, hoje)), falta = diasEntre(hoje, l.validade);
+      return `<div class="lote ${falta < 0 ? 'vencido' : falta <= 1 ? 'vencendo' : ''}">
+        <b>Lote ${dataBR(l.data).slice(0, 5)} · ${esc(l.nome)}</b>
+        <div>Resta ${qtdTexto(l.resta, l.un)} de ${qtdTexto(l.qtd, l.un)}</div>
+        <div>Parado há ${parado} dia(s)</div>
+        <div><b>${falta < 0 ? 'VENCIDO' : falta === 0 ? 'Vence HOJE' : 'Vence em ' + falta + ' dia(s)'}</b> (${dataBR(l.validade)})</div>
+        <div class="actions" style="display:flex"><button class="small" onclick="baixarLote('${l.id}')">Dar baixa</button>
+        <button class="small secondary" onclick="apagarLote('${l.id}')">Lancei errado</button></div></div>`;
+    }).join('') || '<div class="empty">Nenhum lote guardado.</div>'}</section>`;
+}
+
+function telaInsumos() {
+  const lista = insumos().filter(i => i.id !== 'ins_agua');
+  return `<section><h2>Quanto tem</h2>${lista.map(i => {
+      const q = emEstoque(i.id);
+      const vals = extra.mov.filter(m => m.ins === i.id && m.qtd > 0 && m.validade).map(m => m.validade).sort();
+      const ult = vals.filter(v => v >= dataISO(Date.now()))[0] || vals[vals.length - 1];
+      return `<div class="lanc"><span>${esc(i.nome)}<br><b class="${q < 0 ? 'neg' : ''}">${qtdTexto(q, i.un)}</b>
+        <small class="muted">${i.preco ? fmt(i.preco) + (i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada') : 'sem preço'}${ult && q > 0 ? ' · val. ' + dataBR(ult) : ''}</small></span>
+        <button class="small secondary" onclick="contar('${i.id}')">Contar</button></div>`;
+    }).join('')}</section>
+    <section><h2>Lançar compra</h2>
+    <label>Item<select id="cpIns">${opcoes(lista)}</select></label>
+    <label>Quantidade<input id="cpQtd" inputmode="decimal" placeholder="Ex.: 2"></label>
+    <label>Unidade<select id="cpUn"><option>kg</option><option>g</option><option value="l">L</option><option>ml</option><option>un</option></select></label>
+    <label>Valor total pago<input id="cpValor" inputmode="decimal" placeholder="Ex.: 80,00"></label>
+    <label>Validade (se tiver)<input type="date" id="cpVal"></label>
+    <button onclick="salvarCompra()">Salvar compra</button></section>`;
+}
+
+function telaNota() {
+  return `<section><h2>Nota fiscal</h2>
+    <label>Foto da nota<input type="file" accept="image/*" onchange="lerFoto(this)"></label>
+    <label>Itens (nome; quantidade; valor; validade)<textarea id="nota" placeholder="Mussarela; 2 kg; 80,00; 15/01/2027"></textarea></label>
+    <label>Total da nota<input id="notaTotal" inputmode="decimal" placeholder="Ex.: 152,30"></label>
+    <button onclick="importarNota()">Lançar nota</button><div id="notaMsg"></div></section>`;
+}
+
+function telaComprar() {
+  const sete = Date.now() - 7 * 864e5;
+  const pedidos = base === 'entregar' ? state.orders.filter(o => !o.entregue) : state.orders.filter(o => o.criado >= sete);
+  const n = necessidade(pedidos, base === 'entregar');
+  const linhas = [...n.total].filter(([id, q]) => q > 0 && id !== 'ins_agua').map(([id, q]) => {
+    const i = achar(id) || { nome: id, un: 'un' };
+    const tem = Math.max(0, emEstoque(id)), falta = Math.max(0, q - tem);
+    return `<div class="lanc"><span>${esc(i.nome)}<br><small class="muted">precisa ${qtdTexto(q, i.un)} · tem ${qtdTexto(tem, i.un)}</small></span>
+      <b class="${falta ? 'neg' : 'ok'}">${falta ? 'Comprar ' + qtdTexto(falta, i.un) : 'Tem'}</b></div>`;
+  }).join('');
+  return `<section><h2>Matéria-prima necessária</h2>
+    <label>Calcular com base em<select onchange="base = this.value; this.blur(); renderEstoque(true)">
+      <option value="entregar" ${base === 'entregar' ? 'selected' : ''}>Pedidos a entregar</option>
+      <option value="semana" ${base === 'semana' ? 'selected' : ''}>Vendas dos últimos 7 dias (repor)</option></select></label>
+    ${linhas || '<div class="empty">Nada a calcular.</div>'}
+    ${n.semReceita.size ? `<div class="msg err">Fora do cálculo, falta receita: ${esc([...n.semReceita].join(', '))}</div>` : ''}</section>`;
+}
+
+function telaReceitas() {
+  const todas = receitas();
+  return `<section><h2>Receitas</h2><p class="muted">Quantidades em gramas, ml, unidades ou colheres.</p>
+    ${todas.map(r => `<details data-id="${r.id}" ${abertas.has(r.id) ? 'open' : ''} ontoggle="this.open ? abertas.add(this.dataset.id) : abertas.delete(this.dataset.id)">
+      <summary>${esc(r.nome)}</summary>
+      <label>Rende (${r.un === 'un' ? 'unidades' : 'gramas'})<input id="rd_${r.id}" value="${r.rende || ''}" inputmode="decimal" placeholder="preencher" onchange="mudarReceita('${r.id}','rende',this.value)"></label>
+      ${r.un === 'un' ? `<label>Item do cardápio<select id="pd_${r.id}" onchange="mudarReceita('${r.id}','produto',this.value)"><option value="">Mesmo nome da receita</option>
+        ${state.menu.map(m => `<option ${m.nome === r.produto ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>` : ''}
+      ${r.itens.map((i, k) => `<div class="lanc"><span>${esc(achar(i.ref)?.nome || '?')}</span>
+        <input class="qtd" value="${String(i.qtd).replace('.', ',')}" inputmode="decimal" onchange="mudarReceita('${r.id}','qtd',this.value,${k})">
+        <button class="small secondary" aria-label="Tirar" onclick="mudarReceita('${r.id}','tirar','',${k})">✕</button></div>`).join('')}
+      <label>Adicionar ingrediente<select onchange="mudarReceita('${r.id}','novo',this.value)"><option value="">Escolher...</option>
+        ${opcoes(insumos().concat(todas.filter(x => x.un === 'g' && x.id !== r.id)))}</select></label>
+    </details>`).join('')}
+    <button class="secondary" onclick="novaReceita()" style="margin-top:10px">+ Nova receita</button></section>`;
+}
+
+// ===== FOTO DA NOTA FISCAL =====
+// Lê o texto da foto e preenche os campos para conferência; nada é lançado sozinho.
+function interpretarNota(texto) {
+  const linhas = texto.split('\n').map(l => l.trim()).filter(Boolean);
+  const dinheiro = l => (l.match(/\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/g) || []);
+  let total = '';
+  for (const re of [/valor\s*a\s*pagar/i, /valor\s*total/i, /^\W*total/i]) {
+    const l = linhas.find(x => re.test(x) && dinheiro(x).length);
+    if (l) { total = dinheiro(l).pop(); break; }
+  }
+  const itens = [];
+  const chaves = insumos().filter(i => i.id !== 'ins_agua').map(i => [i, norm(i.nome).split(/[ -]/)[0]]);
+  linhas.forEach((l, k) => {
+    let n = norm(l).replace(/mucarela|mozarela|mussar\w*/g, 'mussarela');
+    const achado = chaves.find(([, c]) => c.length > 2 && new RegExp('\\b' + c).test(n));
+    if (!achado) return;
+    // em muitas notas o peso e o valor vêm na linha de baixo
+    const trecho = dinheiro(l).length ? l : l + ' ' + (linhas[k + 1] || '');
+    const q = trecho.match(/(\d+(?:[.,]\d+)?)\s*(kg|ml|un|pct|g|l)\s*x/i) || trecho.match(/(\d+(?:[.,]\d+)?)\s*(kg|ml|g|l)\b/i);
+    itens.push(`${achado[0].nome}; ${q ? q[1] + ' ' + q[2].toLowerCase() : '?'}; ${dinheiro(trecho).pop() || '?'}`);
+  });
+  return { total, itens };
+}
+
+let lendo = false;
+async function lerFoto(input) {
+  const arquivo = input.files[0];
+  if (!arquivo || lendo) return;
+  const aviso = (t, ok) => { const b = document.getElementById('notaMsg'); if (b) mostra(b, t, ok); };
+  lendo = true;
+  aviso('Lendo a foto... pode levar um minuto na primeira vez.', true);
+  try {
+    if (!window.Tesseract) await new Promise((ok, erro) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = ok; s.onerror = erro;
+      document.head.appendChild(s);
+    });
+    const leitor = await Tesseract.createWorker('por');
+    const { data } = await leitor.recognize(arquivo);
+    await leitor.terminate();
+    const r = interpretarNota(data.text);
+    document.getElementById('nota').value = r.itens.join('\n');
+    document.getElementById('notaTotal').value = r.total;
+    aviso(r.itens.length || r.total ? 'Confira os itens e o total com a nota antes de tocar em "Lançar nota".'
+      : 'Não consegui ler. Tire outra foto, de perto e com luz, ou digite o total.', !!(r.itens.length || r.total));
+  } catch (e) {
+    aviso('Não foi possível ler a foto agora. Confira a internet ou digite os dados.', false);
+  }
+  lendo = false;
+  input.value = '';
+}
+
+function telaGastos() {
+  const compras = extra.mov.filter(m => m.valor > 0).sort((a, b) => b.data.localeCompare(a.data));
+  const mes = dataISO(Date.now()).slice(0, 7);
+  const soma = l => l.reduce((s, m) => s + m.valor, 0);
+  return `<section><h2>Folha de gastos</h2>
+    <div class="lanc"><span>Gasto neste mês</span><b>${fmt(soma(compras.filter(m => m.data.startsWith(mes))))}</b></div>
+    <div class="lanc"><span>Gasto total lançado</span><b>${fmt(soma(compras))}</b></div>
+    <button class="secondary" style="margin:10px 0" onclick="baixarPlanilha()">Baixar planilha</button>
+    ${compras.map(m => `<div class="lanc"><span>${dataBR(m.data)} · ${esc(achar(m.ins)?.nome || 'Outros itens da nota')}<br><b>${fmt(m.valor)}</b></span>
+      <button class="small secondary" onclick="apagarGasto('${m.id}')">Apagar</button></div>`).join('') || '<div class="empty">Nenhum gasto lançado.</div>'}</section>`;
+}
+
+function apagarGasto(id) {
+  if (confirm('Apagar este lançamento? A quantidade dele também sai do estoque.')) col.doc(id).delete().catch(falhou);
+}
+
+function baixarPlanilha() {
+  const linhas = [['Data', 'Item', 'Quantidade', 'Valor (R$)']].concat(extra.mov.filter(m => m.valor > 0).sort((a, b) => a.data.localeCompare(b.data)).map(m => {
+    const i = achar(m.ins);
+    return [dataBR(m.data), i ? i.nome : 'Outros itens da nota', i ? qtdTexto(m.qtd, i.un) : '', m.valor.toFixed(2).replace('.', ',')];
+  }));
+  const csv = '\ufeff' + linhas.map(l => l.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'gastos-lanchonete.csv';
+  a.click();
+}
+
+function totalPedido(o) {
+  return o.itens.reduce((s, i) => s + i.qtd * i.preco, 0);
+}
+
+// Interpreta "Leandro: 3 coxinha, 2 esfiha"
+function interpretarPedido(texto, anteriores = []) {
+  const m = texto.match(/^\s*([^:\-–]+?)\s*[:\-–]\s*(.+)$/);
+  if (!m) return { erro: 'Use o formato "Nome: 3 coxinha, 2 esfiha".' };
+  const nome = m[1].trim();
+  const partes = m[2].split(/[,+]| e /i).map(p => p.trim()).filter(Boolean);
+  const itens = [], erros = [];
+  for (const p of partes) {
+    const mm = p.match(/^(\d+)\s*x?\s*(.+)$/i);
+    const qtd = mm ? parseInt(mm[1]) : 1;
+    const busca = norm(mm ? mm[2] : p);
+    const item = anteriores.find(i => norm(i.nome) === busca) ||
+                 state.menu.find(i => norm(i.nome) === busca) ||
+                 state.menu.find(i => norm(i.nome).includes(busca) || busca.includes(norm(i.nome)));
+    if (item) itens.push({ nome: item.nome, qtd, preco: item.preco });
+    else erros.push(`"${p}" não está no cardápio`);
+  }
+  if (!itens.length && !erros.length) return { erro: 'Nenhum item informado.' };
+  return { nome, itens, erros };
+}
+
+let editando = null; // id do pedido em edição
+
+function mostrarObs() {
+  document.getElementById('btObs').hidden = true;
+  document.getElementById('quickObs').hidden = false;
+  document.getElementById('quickObs').focus();
+}
+
+const carrinho = new Map(); // nome do item -> { nome, qtd, preco }
+let categoria = null;
+
+function renderForm() {
+  const cats = [...new Set(state.menu.map(i => i.cat))];
+  if (!cats.includes(categoria)) categoria = cats[0];
+  document.getElementById('categorias').innerHTML = cats.map(c =>
+    `<button type="button" class="small tab ${c === categoria ? 'active' : ''}" data-c="${esc(c)}" onclick="categoria = this.dataset.c; renderForm()">${esc(c)}</button>`).join('');
+  document.getElementById('itensForm').innerHTML = state.menu.filter(i => i.cat === categoria).map(i => {
+    const n = carrinho.get(i.nome)?.qtd || 0;
+    return `<div class="item"><span>${esc(i.nome)} <small class="muted">${fmt(i.preco)}</small></span>
+      <button type="button" class="secondary" aria-label="Tirar ${esc(i.nome)}" onclick="somar(${i.id}, -1)" ${n ? '' : 'disabled'}>−</button><b>${n}</b>
+      <button type="button" aria-label="Colocar ${esc(i.nome)}" onclick="somar(${i.id}, 1)">+</button></div>`;
+  }).join('');
+  const itens = [...carrinho.values()];
+  document.getElementById('escolhidos').textContent = itens.length
+    ? itens.map(i => i.qtd + ' ' + i.nome).join(' · ') + ' — ' + fmt(totalPedido({ itens })) : '';
+}
+
+function somar(id, d) {
+  const p = state.menu.find(x => x.id === id);
+  if (!p) return;
+  const item = carrinho.get(p.nome) || { nome: p.nome, qtd: 0, preco: p.preco };
+  item.qtd += d;
+  if (item.qtd > 0) carrinho.set(p.nome, item);
+  else carrinho.delete(p.nome);
+  renderForm();
+}
+
+// Sugere clientes já lançados, para as dívidas não se separarem por nome diferente
+function sugerirNomes() {
+  const t = norm(document.getElementById('quickInput').value);
+  const nomes = new Map();
+  state.orders.forEach(o => { const k = chaveCliente(o.nome); if (!nomes.has(k)) nomes.set(k, o.nome); });
+  const achados = t ? [...nomes].filter(([k]) => k !== t && (' ' + k).includes(' ' + t)).slice(0, 4) : [];
+  document.getElementById('sugestoes').innerHTML = achados.map(([, n]) =>
+    `<button type="button" class="small secondary" data-n="${esc(n)}" onclick="usarNome(this.dataset.n)">${esc(n)}</button>`).join('');
+}
+
+function usarNome(nome) {
+  document.getElementById('quickInput').value = nome;
+  sugerirNomes();
+}
+
+function limparForm() {
+  editando = null;
+  carrinho.clear();
+  document.getElementById('quickInput').value = '';
+  document.getElementById('sugestoes').innerHTML = '';
+  document.getElementById('quickObs').value = '';
+  document.getElementById('quickObs').hidden = true;
+  document.getElementById('quickEntregue').checked = false;
+  document.getElementById('quickPago').checked = false;
+  document.getElementById('btObs').hidden = false;
+  document.getElementById('btCancelar').hidden = true;
+  document.getElementById('formTitulo').textContent = 'Novo pedido';
+  document.getElementById('btSalvar').textContent = 'Salvar pedido';
+  document.getElementById('quickMsg').innerHTML = '';
+  renderForm();
+}
+
+function editar(id) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  limparForm();
+  editando = id;
+  o.itens.forEach(i => {
+    const ja = carrinho.get(i.nome);
+    if (ja) ja.qtd += i.qtd; else carrinho.set(i.nome, { ...i });
+  });
+  renderForm();
+  document.getElementById('quickInput').value = o.nome;
+  document.getElementById('quickEntregue').checked = !!o.entregue;
+  document.getElementById('quickPago').checked = o.status === 'pago';
+  if (o.obs) { mostrarObs(); document.getElementById('quickObs').value = o.obs; }
+  document.getElementById('btCancelar').hidden = false;
+  document.getElementById('formTitulo').textContent = 'Editar pedido de ' + o.nome;
+  document.getElementById('btSalvar').textContent = 'Salvar alterações';
+  document.getElementById('formTitulo').scrollIntoView({ behavior: 'smooth' });
+}
+
+function criarPedidoRapido() {
+  const box = document.getElementById('quickMsg');
+  const antigo = editando ? state.orders.find(x => x.id === editando) : null;
+  if (editando && !antigo) { limparForm(); return mostra(box, 'Esse pedido foi excluído.', false); }
+  const texto = document.getElementById('quickInput').value.trim();
+  // Também aceita digitar tudo de uma vez: "Leandro: 3 coxinha, 2 esfiha"
+  const digitado = texto.includes(':') && !carrinho.size;
+  const r = digitado ? interpretarPedido(texto, antigo ? antigo.itens : [])
+    : { nome: texto, itens: [...carrinho.values()], erros: [] };
+  if (r.erro) return mostra(box, r.erro, false);
+  if (!r.nome) return mostra(box, 'Informe o nome do cliente.', false);
+  if (!r.itens.length && !r.erros.length) return mostra(box, 'Toque em + para escolher os itens.', false);
+  if (r.erros.length) return mostra(box, 'Corrija antes de salvar:\n' + r.erros.join('\n') + '\n\nItens do cardápio: ' + state.menu.map(i => i.nome).join(', '), false);
+  const entregue = document.getElementById('quickEntregue').checked;
+  const base = antigo || { id: 'p' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), status: 'pendente', criado: Date.now(), pagoEm: null, via: null };
+  const pedido = { ...base, nome: r.nome, itens: r.itens, obs: document.getElementById('quickObs').value.trim(),
+    entregue, entregueEm: entregue ? base.entregueEm || Date.now() : null };
+  const pago = document.getElementById('quickPago').checked;
+  Object.assign(pedido, pago
+    ? { status: 'pago', pagoEm: base.pagoEm || Date.now(), via: base.via || 'manual' }
+    : { status: 'pendente', pagoEm: null, via: null });
+  if (antigo && antigo.status === 'pago' && pedido.status === 'pago' && Math.abs(totalPedido(pedido) - totalPedido(antigo)) > 0.005 &&
+      !confirm(`Esse pedido já está pago e o total vai mudar de ${fmt(totalPedido(antigo))} para ${fmt(totalPedido(pedido))}. Ele continua como pago. Salvar?`)) return;
+  limparForm();
+  gravarPedido(pedido);
+  render();
+  mostra(box, `Pedido de ${r.nome} ${antigo ? 'atualizado' : 'salvo'}: ${fmt(totalPedido(pedido))}`, true);
+}
+
+function mostra(el, texto, ok) {
+  el.innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}"></div>`;
+  el.firstChild.textContent = texto;
+}
+
+function togglePago(id) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  if (o.status === 'pendente') { o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'manual'; }
+  else { o.status = 'pendente'; o.pagoEm = null; o.via = null; }
+  gravarPedido(o);
+}
+
+function toggleEntregue(id) {
+  const o = state.orders.find(x => x.id === id);
+  if (!o) return;
+  o.entregue = !o.entregue;
+  o.entregueEm = o.entregue ? Date.now() : null;
+  gravarPedido(o);
+}
+
+// Pedidos antigos, sem o campo "entregue", contam como não entregues
+function noFiltro(o) {
+  if (filtro === 'entregar') return !o.entregue;
+  if (filtro === 'receber') return o.status === 'pendente';
+  if (filtro === 'pago') return o.status === 'pago';
+  return true;
+}
+
+const soma = lista => lista.reduce((s, o) => s + totalPedido(o), 0);
+const qtdPedidos = n => n + (n === 1 ? ' pedido' : ' pedidos');
+
+function abrirTela(tela, btn) {
+  document.querySelectorAll('.tela').forEach(t => t.hidden = t.id !== 'tela-' + tela);
+  document.querySelectorAll('.nav .tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+let semana = 0; // 0 = semana atual, -1 = anterior
+function mudarSemana(d) {
+  semana = Math.min(0, semana + d);
+  renderSemana();
+}
+
+function renderSemana() {
+  const ini = new Date();
+  ini.setHours(0, 0, 0, 0);
+  ini.setDate(ini.getDate() - (ini.getDay() + 6) % 7 + semana * 7); // segunda-feira
+  const fim = new Date(ini);
+  fim.setDate(fim.getDate() + 7);
+  const domingo = new Date(fim);
+  domingo.setDate(domingo.getDate() - 1);
+  const dia = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  document.getElementById('semTitulo').textContent = dia(ini) + ' a ' + dia(domingo);
+  document.getElementById('semProx').disabled = semana === 0;
+
+  const pedidos = state.orders.filter(o => o.criado >= ini.getTime() && o.criado < fim.getTime());
+  document.getElementById('semResumo').innerHTML = `
+    <div class="resumo"><b>${fmt(soma(pedidos))}</b>
+    <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div></div>`;
+
+  const n = necessidade(pedidos, false);
+  const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
+  const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
+  document.getElementById('semLucro').innerHTML = `
+    <p class="muted">Inclui 1% de perda. Não inclui gás, energia nem insulfilme.</p>
+    <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
+    <div class="lanc"><span>Custo estimado dos ingredientes</span><b>${fmt(n.custo)}</b></div>
+    <div class="lanc"><span>Lucro estimado</span><b class="ok">${fmt(n.vendaComReceita - n.custo)}</b></div>
+    <div class="lanc"><span>Compras lançadas na semana</span><b>${fmt(compras)}</b></div>
+    ${n.semReceita.size ? `<p class="muted">Fora do cálculo, sem receita: ${esc([...n.semReceita].join(', '))}</p>` : ''}
+    ${semPreco.length ? `<p class="msg err">Lucro ainda incompleto. Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}`;
+
+  const qtd = new Map(state.menu.map(i => [i.nome, 0]));
+  pedidos.forEach(o => o.itens.forEach(i => qtd.set(i.nome, (qtd.get(i.nome) || 0) + i.qtd)));
+  const linhas = [...qtd].sort((a, b) => b[1] - a[1]);
+  const maior = Math.max(1, ...linhas.map(l => l[1]));
+  document.getElementById('semGrafico').innerHTML = linhas.map(([nome, n]) => `
+    <div class="barra-linha">
+      <div class="barra-texto"><span>${esc(nome)}</span><b>${n}</b></div>
+      <div class="barra"><div style="width:${n / maior * 100}%"></div></div>
+    </div>`).join('');
+}
+
+function excluir(id) {
+  if (!confirm('Excluir este pedido?')) return;
+  col.doc(id).delete().catch(falhou);
+}
+
+// Lê a notificação colada: nome + valor
+function processarPagamento() {
+  const txt = document.getElementById('bankInput').value;
+  const box = document.getElementById('bankMsg');
+  const v = txt.match(/R\$\s*([\d.]+,\d{2}|\d+(?:[.,]\d{1,2})?)/i);
+  if (!v) return mostra(box, 'Não encontrei o valor (R$) na notificação.', false);
+  const valor = parsePreco(v[1]);
+  const n = txt.match(/(?:de|por|from)\s+([A-Za-zÀ-ÿ' ]+?)(?:\s+(?:no valor|R\$|CPF|CNPJ|-|\.|,|$))/i);
+  const nomeBanco = n ? norm(n[1]) : '';
+
+  const pendentes = state.orders.filter(o => o.status === 'pendente');
+  const mesmoValor = pendentes.filter(o => Math.abs(totalPedido(o) - valor) < 0.005);
+  const palavras = t => norm(t).split(/\s+/);
+  const contem = (a, b) => palavras(b).every(p => palavras(a).includes(p));
+  const candidatos = mesmoValor.filter(o => nomeBanco && (contem(o.nome, nomeBanco) || contem(nomeBanco, o.nome)));
+
+  if (candidatos.length === 1) {
+    const o = candidatos[0];
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco';
+    document.getElementById('bankInput').value = '';
+    gravarPedido(o);
+    return mostra(box, `Pagamento de ${fmt(valor)} de ${o.nome} registrado como PAGO.`, true);
+  }
+  if (candidatos.length > 1) return mostra(box, 'Mais de um pedido pendente com esse nome e valor. Marque manualmente na lista abaixo.', false);
+  // Pix no valor da dívida inteira (vários pedidos da mesma pessoa)
+  const dividas = [...agrupar(pendentes).values()].filter(l => l.length > 1 && nomeBanco &&
+    Math.abs(soma(l) - valor) < 0.005 && (contem(l[0].nome, nomeBanco) || contem(nomeBanco, l[0].nome)));
+  if (dividas.length === 1) {
+    document.getElementById('bankInput').value = '';
+    quitar(dividas[0], 'banco');
+    return mostra(box, `Pagamento de ${fmt(valor)} quitou ${qtdPedidos(dividas[0].length)} de ${dividas[0][0].nome}.`, true);
+  }
+  if (mesmoValor.length === 1 && !nomeBanco) {
+    const o = mesmoValor[0];
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco';
+    document.getElementById('bankInput').value = '';
+    gravarPedido(o);
+    return mostra(box, `Valor de ${fmt(valor)} bateu com o pedido de ${o.nome}. Registrado como PAGO.`, true);
+  }
+  const sug = pendentes.map(o => `• ${o.nome} – ${fmt(totalPedido(o))}`).join('\n') || 'Nenhum pedido pendente.';
+  mostra(box, `Não encontrei pedido pendente de ${fmt(valor)}${nomeBanco ? ' para "' + nomeBanco + '"' : ''}.\nPendentes agora:\n${sug}`, false);
+}
+
+function setFiltro(f, btn) {
+  filtro = f;
+  document.querySelectorAll('.filtro').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+function render() {
+  document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+
+  const lista = state.orders.filter(noFiltro);
+  const el = document.getElementById('lista');
+  const hoje = new Date().toDateString();
+  const doDia = state.orders.filter(o => new Date(o.criado).toDateString() === hoje);
+  const resumo = {
+    todos: ['Vendido hoje', doDia, qtdPedidos(doDia.length)],
+    entregar: ['Total a entregar', lista, qtdPedidos(lista.length)],
+    receber: ['Total a receber', lista, qtdPedidos(lista.length) + ' · já entregues: ' + fmt(soma(lista.filter(o => o.entregue)))],
+    pago: ['Total pago', lista, qtdPedidos(lista.length)]
+  }[filtro];
+  document.getElementById('rsTitulo').textContent = resumo[0];
+  document.getElementById('rsValor').textContent = fmt(soma(resumo[1]));
+  document.getElementById('rsDetalhe').textContent = resumo[2];
+  renderSemana();
+  renderContas();
+  renderEstoque();
+  if (!lista.length) el.innerHTML = '<div class="empty">Nenhum pedido aqui.</div>';
+  else el.innerHTML = filtro === 'receber' ? porCliente(lista) : (filtro === 'entregar' ? producao(lista) : '') + lista.map(cartao).join('');
+
+  if (!document.activeElement.closest('#menuTable')) renderMenu();
+  renderForm();
+}
+
+const cartao = o => `
+    <div class="order ${o.status === 'pago' ? 'paid' : ''}">
+      <div class="order-head">
+        <span class="order-name" style="margin-right:auto">${esc(o.nome)}</span>
+        <span class="badge ${o.status === 'pago' ? 'paid' : ''}">${o.status === 'pago' ? 'Pago' + (o.via === 'banco' ? ' (banco)' : '') : 'Pendente'}</span>
+        <span class="badge ${o.entregue ? 'entregue' : 'naoentregue'}">${o.entregue ? 'Entregue' : 'Não entregue'}</span>
+      </div>
+      <div class="items">${o.itens.map(i => `${i.qtd}x ${esc(i.nome)} (${fmt(i.preco)})`).join(' · ')}</div>
+      ${o.obs ? `<div class="obs">Obs.: ${esc(o.obs)}</div>` : ''}
+      <div class="total">Total: ${fmt(totalPedido(o))}</div>
+      <div class="actions">
+        <button class="small ${o.status === 'pago' ? 'secondary' : 'green'}" onclick="togglePago('${o.id}')">${o.status === 'pago' ? 'Desfazer pagamento' : 'Marcar como pago'}</button>
+        <button class="small secondary" onclick="toggleEntregue('${o.id}')">${o.entregue ? 'Desfazer entrega' : 'Marcar como entregue'}</button>
+        <button class="small secondary" onclick="editar('${o.id}')">Editar</button>
+        <button class="small secondary" onclick="excluir('${o.id}')">Excluir</button>
+      </div>
+    </div>`;
+
+const contasAbertas = new Set();
+function renderContas() {
+  const devidos = state.orders.filter(o => o.status === 'pendente');
+  const pagos = state.orders.filter(o => o.status === 'pago');
+  document.getElementById('ctTotais').innerHTML = `
+    <div class="stat">A receber<b>${fmt(soma(devidos))}</b><small>${agrupar(devidos).size} devendo</small></div>
+    <div class="stat">Já recebido<b>${fmt(soma(pagos))}</b></div>`;
+
+  const busca = norm(document.getElementById('ctBusca').value);
+  const divida = l => soma(l.filter(o => o.status === 'pendente'));
+  const clientes = [...agrupar(state.orders)].filter(([k]) => k.includes(busca))
+    .sort((a, b) => divida(b[1]) - divida(a[1]) || a[0].localeCompare(b[0]));
+
+  document.getElementById('ctLista').innerHTML = clientes.map(([k, l]) => {
+    const itens = new Map();
+    l.forEach(o => o.itens.forEach(i => itens.set(i.nome, (itens.get(i.nome) || 0) + i.qtd)));
+    const deve = divida(l);
+    return `<section class="conta ${deve ? 'devendo' : ''}">
+      <div class="order-head">
+        <span class="order-name">${esc(l[0].nome)}</span>
+        <span class="total">${deve ? 'Deve ' + fmt(deve) : 'Em dia'}</span>
+      </div>
+      <p>Comprou ${l.length} ${l.length === 1 ? 'vez' : 'vezes'} · total ${fmt(soma(l))} · pagou ${fmt(soma(l) - deve)}</p>
+      <p class="muted">${[...itens].sort((a, b) => b[1] - a[1]).map(([n, q]) => q + ' ' + esc(n)).join(' · ')}</p>
+      <div class="actions">
+        ${deve ? `<button class="small green" data-k="${esc(k)}" onclick="receberTudo(this.dataset.k)">Receber tudo</button>` : ''}
+        <button class="small secondary" data-k="${esc(k)}" onclick="mudarNome(this.dataset.k)">Mudar nome / juntar</button>
+      </div>
+      <details ${contasAbertas.has(k) ? 'open' : ''} data-k="${esc(k)}" ontoggle="this.open ? contasAbertas.add(this.dataset.k) : contasAbertas.delete(this.dataset.k)">
+        <summary>Ver o que pagou e o que falta</summary>
+        ${l.map(o => `<div class="lanc">
+          <span>${o.itens.map(i => i.qtd + ' ' + esc(i.nome)).join(', ')}<br><b>${fmt(totalPedido(o))}</b>
+            <span class="badge ${o.status === 'pago' ? 'paid' : ''}">${o.status === 'pago' ? 'Pago' : 'Não pago'}</span></span>
+          <button class="small secondary" onclick="togglePago('${o.id}')">${o.status === 'pago' ? 'Desfazer' : 'Pagou'}</button>
+        </div>`).join('')}
+      </details>
+    </section>`;
+  }).join('') || '<section class="empty">Nenhum cliente encontrado.</section>';
+}
+
+// Troca o nome em todos os pedidos do cliente; se o nome já existe, os cadastros se juntam
+function mudarNome(k) {
+  const l = state.orders.filter(o => chaveCliente(o.nome) === k);
+  if (!l.length) return;
+  const novo = (prompt('Novo nome para ' + l[0].nome + ' (use um nome que já existe para juntar):', l[0].nome) || '').trim();
+  if (!novo) return;
+  const chave = chaveCliente(novo);
+  if (chave !== k && state.orders.some(o => chaveCliente(o.nome) === chave) && !confirm(`Juntar ${l[0].nome} com ${novo}?`)) return;
+  l.forEach(o => { o.nome = novo; gravarPedido(o); });
+  render();
+}
+
+// Soma o que falta preparar nos pedidos não entregues
+function producao(pedidos) {
+  const qtd = new Map();
+  pedidos.forEach(o => o.itens.forEach(i => qtd.set(i.nome, (qtd.get(i.nome) || 0) + i.qtd)));
+  const hoje = dataISO(Date.now());
+  let total = 0, prontos = 0;
+  const usado = new Map(), salgados = new Map(); // receita -> unidades a fazer
+  const linhas = [...qtd].filter(([nome]) => !ehDivida(nome)).sort((a, b) => b[1] - a[1]).map(([nome, n]) => {
+    const partes = (composicao(nome) || []).filter(x => x.id.startsWith('rec_'));
+    // o que já está no Estoque, dentro da validade
+    const livre = x => extra.lote.filter(l => l.receita === x.id && !(l.validade < hoje)).reduce((s, l) => s + l.resta, 0) - (usado.get(x.id) || 0);
+    const usa = partes.length ? Math.max(0, Math.min(n, ...partes.map(x => Math.floor(livre(x) / x.qtd)))) : 0;
+    partes.forEach(x => usado.set(x.id, (usado.get(x.id) || 0) + usa * x.qtd));
+    total += n;
+    prontos += usa;
+    partes.forEach(x => salgados.set(x.id, (salgados.get(x.id) || 0) + (n - usa) * x.qtd));
+    return `<div><span>${esc(nome)}${usa ? ` <small class="muted">(pedido ${n}, ${usa} no estoque)</small>` : ''}</span><b>${n - usa}</b></div>`;
+  }).join('');
+  const unidades = [...salgados].filter(([, n]) => n > 0).map(([id, n]) =>
+    `<div><span>${esc(achar(id)?.nome || '?')}</span><b>${Math.ceil(n)}</b></div>`).join('');
+  return `<div class="producao"><b>Falta fazer</b>
+    ${linhas}
+    ${unidades ? `<div style="border-top:2px solid #ddd;margin-top:4px"><b>Unidades a fazer</b></div>${unidades}` : ''}
+    <div style="border-top:2px solid #ddd;margin-top:4px"><b>Total de itens a fazer</b><b>${total - prontos}</b></div>
+    <small class="muted">${total} itens a entregar, ${prontos} já no estoque</small>
+    ${pedidos.filter(o => o.obs).map(o => `<div class="obs">${esc(o.nome)} (${o.itens.map(i => i.qtd + ' ' + esc(i.nome)).join(', ')}): ${esc(o.obs)}</div>`).join('')}
+  </div>`;
+}
+
+// Junta os pedidos não pagos de cada pessoa (ignora maiúsculas, acentos e espaços extras)
+const chaveCliente = nome => norm(nome).replace(/\s+/g, ' ');
+const abertos = new Set();
+function agrupar(pedidos) {
+  const grupos = new Map();
+  pedidos.forEach(o => {
+    const k = chaveCliente(o.nome);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(o);
+  });
+  return grupos;
+}
+
+function porCliente(pedidos) {
+  return [...agrupar(pedidos)].sort((a, b) => soma(b[1]) - soma(a[1])).map(([k, l]) => `
+    <div class="cliente">
+      <div class="order-head">
+        <span class="order-name">${esc(l[0].nome)}</span>
+        <span class="total">Deve ${fmt(soma(l))}</span>
+      </div>
+      <div class="actions"><button class="small green" data-k="${esc(k)}" onclick="receberTudo(this.dataset.k)">Receber tudo</button></div>
+      <details ${abertos.has(k) ? 'open' : ''} data-k="${esc(k)}" ontoggle="this.open ? abertos.add(this.dataset.k) : abertos.delete(this.dataset.k)">
+        <summary>Ver ${qtdPedidos(l.length)}</summary>
+        ${l.map(cartao).join('')}
+      </details>
+    </div>`).join('');
+}
+
+function quitar(pedidos, via) {
+  pedidos.forEach(o => {
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = via;
+    gravarPedido(o);
+  });
+  render();
+}
+
+function receberTudo(k) {
+  const l = state.orders.filter(o => o.status === 'pendente' && chaveCliente(o.nome) === k);
+  if (l.length && confirm(`Marcar ${qtdPedidos(l.length)} de ${l[0].nome} como pago? Total: ${fmt(soma(l))}`)) quitar(l, 'manual');
+}
+
+function renderMenu() {
+  renderForm();
+  const t = document.getElementById('menuTable');
+  t.innerHTML = state.menu.map(i => `
+    <tr>
+      <td>${esc(i.nome)}</td>
+      <td class="muted">${esc(i.cat)}</td>
+      <td style="text-align:right"><input value="${i.preco.toFixed(2).replace('.', ',')}" style="width:110px;display:inline-block;padding:6px" onchange="editarPreco(${i.id}, this.value)" /></td>
+      <td style="text-align:right"><button class="small secondary" onclick="removerItem(${i.id})">Remover</button></td>
+    </tr>`).join('');
+}
+
+function editarPreco(id, v) {
+  const i = state.menu.find(x => x.id === id);
+  if (i) { i.preco = parsePreco(v); gravarMenu(); }
+}
+
+function removerItem(id) {
+  state.menu = state.menu.filter(x => x.id !== id);
+  gravarMenu();
+  renderMenu();
+}
+
+function adicionarItemMenu() {
+  const nome = document.getElementById('novoNome').value.trim();
+  const preco = parsePreco(document.getElementById('novoPreco').value);
+  const cat = document.getElementById('novaCat').value;
+  if (!nome || !preco) return alert('Informe nome e preço.');
+  state.menu.push({ id: Date.now(), nome, preco, cat });
+  document.getElementById('novoNome').value = '';
+  document.getElementById('novoPreco').value = '';
+  gravarMenu();
+  renderMenu();
+}
+
+render();
+migrar();
+ouvir();
+</script>
+</body>
+</html>
