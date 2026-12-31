@@ -17,5 +17,8 @@
   ] },
   { "id": "2026-12-05-a", "cancelada": true, "data": "2026-12-05", "total": 123.98, "itens": [
     { "nome": "Calabresa", "qtd": "5 kg", "valor": 123.98 }
+  ] },
+  { "id": "2026-12-05-b", "data": "2026-12-05", "total": 123.98, "itens": [
+    { "nome": "Calabresa", "qtd": "5 kg", "valor": 123.98 }
   ] }
 ]
