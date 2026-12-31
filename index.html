@@ -257,6 +257,7 @@
   <div class="sub">
     <button class="tab" onclick="abrirTela('semana', document.getElementById('navDinheiro'))">Resultado</button>
     <button class="tab active" onclick="abrirTela('contas', document.getElementById('navDinheiro'))">Clientes</button>
+    <button class="tab" onclick="abrirTela('perda', document.getElementById('navDinheiro'))">Desperdício</button>
   </div>
   <section>
     <h2>Clientes</h2>
@@ -272,6 +273,7 @@
   <div class="sub">
     <button class="tab active" onclick="abrirTela('semana', document.getElementById('navDinheiro'))">Resultado</button>
     <button class="tab" onclick="abrirTela('contas', document.getElementById('navDinheiro'))">Clientes</button>
+    <button class="tab" onclick="abrirTela('perda', document.getElementById('navDinheiro'))">Desperdício</button>
   </div>
   <section>
     <div class="semana-nav">
@@ -354,6 +356,15 @@
     <button type="button" style="width:100%;margin-top:8px" onclick="salvarSugestao()">Guardar ideia</button>
     <div id="sugLista"></div>
   </details>
+  </div>
+
+  <div class="tela" id="tela-perda" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('semana', document.getElementById('navDinheiro'))">Resultado</button>
+    <button class="tab" onclick="abrirTela('contas', document.getElementById('navDinheiro'))">Clientes</button>
+    <button class="tab active" onclick="abrirTela('perda', document.getElementById('navDinheiro'))">Desperdício</button>
+  </div>
+  <div id="perdaBody"></div>
   </div>
 
   <div class="tela" id="tela-cardapio" hidden>
@@ -1068,7 +1079,7 @@ function necessidade(pedidos, usaLotes) {
     const partes = composicao(i.nome);
     if (!partes) return semReceita.add(i.nome);
     const parcial = new Map(), faltou = new Set();
-    partes.forEach(x => explodir(x.id, x.qtd * i.qtd, parcial, faltou, sobras));
+    partes.forEach(x => explodir(x.id, x.qtd * i.qtd * fatorPerda(x.id), parcial, faltou, sobras));
     faltou.forEach(f => semReceita.add(f));
     parcial.forEach((q, id) => parcial.set(id, q * PERDA));
     parcial.forEach((q, id) => total.set(id, (total.get(id) || 0) + q));
@@ -1208,7 +1219,7 @@ function perderLote(id) {
   const motivo = motivoPerda();
   if (!motivo) return;
   gravar('lote', { ...l, resta: l.resta - q });
-  gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: 0, perda: true, motivo, nome: l.nome, quantidade: q, un: l.un, data: dataISO(Date.now()) });
+  gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: 0, perda: true, motivo, nome: l.nome, receita: l.receita, quantidade: q, un: l.un, data: dataISO(Date.now()) });
   renderEstoque(true);
 }
 let perdasAbertas = false;
@@ -1254,7 +1265,7 @@ function lancarDesperdicio() {
 function telaPerdas() {
   const todas = extra.mov.filter(x => x.perda).sort((a, b) => b.data.localeCompare(a.data));
   const mes = dataISO(Date.now()).slice(0, 7);
-  const valor = todas.filter(x => x.data.startsWith(mes)).reduce((s, x) => s + custoPerda(x), 0);
+  const valor = todas.filter(x => x.data.startsWith(mes)).reduce((s, x) => s + valorPerda(x), 0);
   return `<details class="card" id="perdasBox" ${perdasAbertas ? 'open' : ''} ontoggle="perdasAbertas = this.open"><summary>Desperdícios lançados</summary>
     <div class="lanc"><span>Desperdício do mês (valor estimado)</span><b>${fmt(valor)}</b></div>
     ${todas.map(x => `<div class="lanc"><span>${dataBR(x.data)} · ${esc(x.nome || achar(x.ins)?.nome || '?')}<br><small class="muted">${esc(x.motivo || '')}${x.obs ? ' · ' + esc(x.obs) : ''} · ${x.ins ? qtdTexto(Math.abs(x.qtd), achar(x.ins)?.un || 'un') : numero(x.quantidade) + ' ' + x.un}</small></span>
@@ -1444,6 +1455,39 @@ function motivoPerda() {
 }
 // valor estimado de uma perda de insumo (preço atual da matéria-prima)
 const custoPerda = m => { const i = m.ins ? achar(m.ins) : null; return i ? Math.abs(m.qtd) / fator(i.un) * (i.preco || 0) : 0; };
+// de qual salgado pronto é a perda (lançamentos antigos são pelo nome)
+function recDaPerda(m) {
+  if (m.receita) return m.receita;
+  if (m.ins || !m.nome) return null;
+  return receitas().find(r => r.nome === m.nome)?.id || null;
+}
+// custo dos ingredientes de 1 unidade de um salgado
+function custoReceita(recId) {
+  const total = new Map();
+  explodir(recId, 1, total, new Set());
+  let c = 0;
+  total.forEach((q, id) => { const x = achar(id); if (x) c += q / fator(x.un) * (x.preco || 0); });
+  return c;
+}
+// valor estimado de qualquer perda: matéria-prima ou salgado pronto
+function valorPerda(m) {
+  if (m.ins) return custoPerda(m);
+  const rid = recDaPerda(m);
+  return rid ? (m.quantidade || 0) * custoReceita(rid) : 0;
+}
+// perda de um salgado nos últimos dias: produzido, perdido e a taxa
+function perdaSalgado(recId, dias = 28) {
+  const desde = dataISO(Date.now() - dias * 864e5);
+  const produzido = extra.lote.filter(l => l.receita === recId && l.data >= desde).reduce((s, l) => s + l.qtd, 0);
+  const perdido = extra.mov.filter(m => m.perda && !m.ins && m.data >= desde && recDaPerda(m) === recId).reduce((s, m) => s + (m.quantidade || 0), 0);
+  return { produzido, perdido, taxa: produzido ? perdido / produzido : 0 };
+}
+// quanto a mais produzir para cobrir a perda real (no máximo 50%)
+const fatorPerda = id => id.startsWith('rec_ris') ? 1 + Math.min(0.5, perdaSalgado(id).taxa) : 1;
+// desperdício (valor) lançado entre duas datas ISO
+function desperdicioEntre(de, ate) {
+  return extra.mov.filter(m => m.perda && m.data >= de && m.data < ate).reduce((s, m) => s + valorPerda(m), 0);
+}
 
 function totalPedido(o) {
   return o.itens.reduce((s, i) => s + i.qtd * i.preco, 0);
@@ -1792,12 +1836,14 @@ function renderSemana() {
   const gastos = Math.max(0, totalInvisivel() * 7 / 30 - n.energia);
   const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
   const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
-  const lucro = n.vendaComReceita - n.custo - gastos;
+  const desp = desperdicioEntre(dataISO(ini), dataISO(fim));
+  const lucro = n.vendaComReceita - n.custo - gastos - desp;
   const caixa = document.getElementById('semLucro');
   const aberto = caixa.querySelector?.('details')?.open;
   caixa.innerHTML = `
     <div class="resumo"><b class="${lucro < 0 ? 'neg' : 'ok'}">${fmt(lucro)}</b>
     <div class="muted">mão de obra da produção (estimativa)</div></div>
+    <div class="lanc"><span>Desperdício da semana (estimado)</span><b>− ${fmt(desp)}</b></div>
     ${n.semReceita.size || semPreco.length ? '<p class="msg err">Conta parcial: faltam dados de alguns itens.</p>' : ''}
     <details ${aberto ? 'open' : ''}><summary>Ver a conta</summary>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
@@ -1900,6 +1946,7 @@ function render() {
   renderSemana();
   renderContas();
   renderFechamento();
+  renderPerda();
   renderCustos();
   renderEstoque();
   if (!lista.length) el.innerHTML = '<div class="empty">Nenhum pedido aqui.</div>';
@@ -1940,6 +1987,52 @@ function renderAtrasos(devidos) {
   }).join('') + '<p class="muted">Conta a partir da data do pedido, para quem ainda deve.</p>';
 }
 
+// Desperdício: margem de perda por semana e por produto, motivos e o que mais perdeu
+function renderPerda() {
+  const el = document.getElementById('perdaBody');
+  if (!el) return;
+  const mes = dataISO(Date.now()).slice(0, 7);
+  const perdas = extra.mov.filter(m => m.perda);
+  const doMes = perdas.filter(m => m.data.startsWith(mes));
+  const salgadoMes = extra.lote.filter(l => l.data.startsWith(mes) && l.un === 'un');
+  const prodMes = salgadoMes.reduce((s, l) => s + l.qtd, 0);
+  const perdMes = doMes.filter(m => !m.ins && m.un === 'un').reduce((s, m) => s + (m.quantidade || 0), 0);
+  const valorMes = doMes.reduce((s, m) => s + valorPerda(m), 0);
+  // semanas (segunda a domingo) com produção ou perda
+  const semanas = [...new Set([...extra.lote.filter(l => l.un === 'un').map(l => segunda(l.data)), ...perdas.map(m => segunda(m.data))])].sort().reverse().slice(0, 8);
+  const linhasSemana = semanas.map(ini => {
+    const fimSem = somaDias(ini, 7);
+    const prod = extra.lote.filter(l => l.un === 'un' && l.data >= ini && l.data < fimSem).reduce((s, l) => s + l.qtd, 0);
+    const pm = perdas.filter(m => !m.ins && m.un === 'un' && m.data >= ini && m.data < fimSem);
+    const perd = pm.reduce((s, m) => s + (m.quantidade || 0), 0);
+    const val = perdas.filter(m => m.data >= ini && m.data < fimSem).reduce((s, m) => s + valorPerda(m), 0);
+    const taxa = prod ? Math.round(perd / prod * 1000) / 10 : null;
+    return `<div class="lanc"><span>${dataBR(ini)} a ${dataBR(dataISO(somaDias(ini, 6)))}<br><small class="muted">produzido ${prod} · perdido ${perd} un</small></span>
+      <b class="${taxa > 5 ? 'neg' : ''}">${taxa === null ? '—' : taxa.toLocaleString('pt-BR') + '%'}<br><small>${fmt(val)}</small></b></div>`;
+  }).join('') || '<div class="empty">Sem produção registrada.</div>';
+  const produtos = receitas().filter(r => r.un === 'un').map(r => ({ r, p: perdaSalgado(r.id) })).filter(x => x.p.produzido || x.p.perdido);
+  const motivos = {};
+  doMes.forEach(m => { const k = m.motivo || 'sem motivo'; motivos[k] = motivos[k] || { n: 0, v: 0 }; motivos[k].n++; motivos[k].v += valorPerda(m); });
+  const insumos = {};
+  doMes.filter(m => m.ins).forEach(m => { const nome = achar(m.ins)?.nome || '?'; insumos[nome] = (insumos[nome] || 0) + valorPerda(m); });
+  const topo = produtos.slice().sort((a, b) => b.p.taxa - a.p.taxa)[0];
+  const motivoTop = Object.entries(motivos).sort((a, b) => b[1].v - a[1].v)[0];
+  el.innerHTML = `
+    <section><h2>Desperdício do mês</h2>
+      <div class="resumo"><b class="neg">${fmt(valorMes)}</b><div class="muted">valor estimado perdido no mês</div></div>
+      <div class="lanc"><span>Salgados prontos: produzido</span><b>${prodMes} un</b></div>
+      <div class="lanc"><span>Salgados prontos: perdido</span><b>${perdMes} un${prodMes ? ' · ' + (Math.round(perdMes / prodMes * 1000) / 10).toLocaleString('pt-BR') + '%' : ''}</b></div>
+      ${topo && topo.p.taxa > 0 ? `<p class="muted">Mais perda: ${esc(topo.r.nome)} (${(Math.round(topo.p.taxa * 1000) / 10).toLocaleString('pt-BR')}% nos últimos 28 dias).</p>` : ''}
+      ${motivoTop ? `<p class="muted">Motivo que mais custou: ${esc(motivoTop[0])}.</p>` : ''}
+    </section>
+    <section><h2>Margem de perda por semana</h2>${linhasSemana}
+      <p class="muted">Perda = unidades perdidas ÷ unidades produzidas. Acima de 5% aparece em vermelho.</p></section>
+    <section><h2>Por produto (28 dias)</h2>${produtos.map(x => `<div class="lanc"><span>${esc(x.r.nome)}<br><small class="muted">produzido ${x.p.produzido} · perdido ${x.p.perdido}</small></span><b class="${x.p.taxa > 0.05 ? 'neg' : ''}">${(Math.round(x.p.taxa * 1000) / 10).toLocaleString('pt-BR')}%</b></div>`).join('') || '<div class="empty">Nada para mostrar.</div>'}
+      <p class="muted">Essa taxa já entra no custo do salgado: a receita passa a produzir mais para cobrir a perda real.</p></section>
+    <section><h2>Motivos (mês)</h2>${Object.entries(motivos).sort((a, b) => b[1].v - a[1].v).map(([k, x]) => `<div class="lanc"><span>${esc(k)}<br><small class="muted">${x.n} lançamento(s)</small></span><b>${fmt(x.v)}</b></div>`).join('') || '<div class="empty">Nenhum no mês.</div>'}</section>
+    <section><h2>Matéria-prima perdida (mês)</h2>${Object.entries(insumos).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="lanc"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('') || '<div class="empty">Nenhuma no mês.</div>'}</section>`;
+}
+
 let caixaContado = '';
 // Dinheiro recebido hoje, pelas vendas pagas hoje
 function fechamentoHoje() {
@@ -1962,7 +2055,7 @@ function renderFechamento() {
   const { pagos, perdas } = fechamentoHoje();
   el.innerHTML = `<div class="lanc"><span>Recebido hoje</span><b>${fmt(soma(pagos))}</b></div>
     <p class="muted">${formasTexto(pagos)}</p>
-    <div class="lanc"><span>Perdas lançadas hoje</span><b>${perdas.length ? fmt(perdas.reduce((s, m) => s + custoPerda(m), 0)) : 'nenhuma'}</b></div>
+    <div class="lanc"><span>Perdas lançadas hoje</span><b>${perdas.length ? fmt(perdas.reduce((s, m) => s + valorPerda(m), 0)) : 'nenhuma'}</b></div>
     <label>Dinheiro contado no caixa<input id="fechCaixa" inputmode="decimal" value="${esc(caixaContado)}" oninput="caixaContado = this.value; atualizaDif()"></label>
     <p id="fechDif" class="muted">${difTexto()}</p>`;
 }
