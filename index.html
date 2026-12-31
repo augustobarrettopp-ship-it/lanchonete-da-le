@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lanches da Le</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f4f1ec; color: #222; }
-  header { background: #9f2d20; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  header { background: #4a2c1a; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
   header h1 { margin: 0; font-size: 20px; }
   main { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   section { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -17,7 +18,7 @@
   .muted { color: #777; font-size: 13px; }
   textarea, input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; font-family: inherit; }
   textarea { min-height: 70px; resize: vertical; }
-  button { padding: 10px 14px; border: none; border-radius: 8px; background: #9f2d20; color: #fff; font-size: 14px; cursor: pointer; font-weight: 600; }
+  button { padding: 10px 14px; border: none; border-radius: 8px; background: #4a2c1a; color: #fff; font-size: 14px; cursor: pointer; font-weight: 600; }
   button.secondary { background: #ddd; color: #222; }
   button.green { background: #27ae60; }
   button.small { padding: 6px 10px; font-size: 13px; }
@@ -36,7 +37,7 @@
   .cliente { border: 2px solid #e67e22; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   .cliente summary { margin-top: 8px; font-size: 14px; }
   .cliente .order { margin: 8px 0 0; }
-  .link { background: none; color: #9f2d20; padding: 4px 0; margin-top: 6px; }
+  .link { background: none; color: #4a2c1a; padding: 4px 0; margin-top: 6px; }
   #quickObs { margin-top: 8px; }
   .obs { font-size: 13px; color: #8a5a00; margin: -4px 0 8px; white-space: pre-line; }
   [hidden] { display: none !important; }
@@ -47,7 +48,7 @@
   .item b { min-width: 24px; text-align: center; }
   .item button { width: 44px; padding: 8px 0; font-size: 18px; }
   #escolhidos { font-weight: 700; margin: 10px 0; font-size: 14px; }
-  .producao { background: #faf7f2; border: 2px dashed #9f2d20; border-radius: 12px; padding: 12px; margin-bottom: 12px; font-size: 15px; }
+  .producao { background: #faf7f2; border: 2px dashed #4a2c1a; border-radius: 12px; padding: 12px; margin-bottom: 12px; font-size: 15px; }
   .producao div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
   .producao .obs { display: block; margin: 0; }
   .nav { flex-wrap: wrap; }
@@ -70,13 +71,13 @@
   .est input.qtd { width: 90px; }
   .lote { border: 1px solid #e5e0d8; border-left: 6px solid #27ae60; border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 14px; }
   .lote.vencendo { border-left-color: #e67e22; background: #fef5e7; }
-  .lote.vencido { border-left-color: #9f2d20; background: #fadbd8; }
-  .neg { color: #9f2d20; }
+  .lote.vencido { border-left-color: #4a2c1a; background: #fadbd8; }
+  .neg { color: #4a2c1a; }
   .ok { color: #1e8449; }
   .barra-linha { margin-bottom: 10px; font-size: 14px; }
   .barra-texto { display: flex; justify-content: space-between; gap: 8px; }
   .barra { height: 12px; background: #eee; border-radius: 6px; overflow: hidden; margin-top: 3px; }
-  .barra div { height: 100%; background: #9f2d20; }
+  .barra div { height: 100%; background: #4a2c1a; }
   .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
   .tab { background: #eee; color: #333; }
   .tab.active { background: #222; color: #fff; }
@@ -109,21 +110,21 @@
   }
   /* identidade Lanches da Le */
   body { background: #f7f5f2; color: #24201d; }
-  header { background: #fff; color: #24201d; border-bottom: 3px solid #9f2d20; }
+  header { background: #fff; color: #24201d; border-bottom: 3px solid #4a2c1a; }
   header h1 { display: flex; align-items: center; gap: 10px; font-size: 19px; letter-spacing: -.01em; }
-  .logo { width: 36px; height: 36px; border-radius: 50%; background: #9f2d20; color: #fff; display: grid; place-items: center; font: 700 16px Georgia, serif; }
+  .logo { width: 36px; height: 36px; border-radius: 50%; background: #4a2c1a; color: #fff; display: grid; place-items: center; font: 700 16px Georgia, serif; }
   header #hoje { color: #7a726b !important; }
   header #status { color: #7a726b; font-size: 12px; }
   section { box-shadow: none; border: 1px solid #e9e4de; border-radius: 14px; }
   h2 { font-size: 16px; }
   button { border-radius: 10px; }
   button.secondary, .tab { background: #f1ede8; color: #3b3430; }
-  .tab.active { background: #9f2d20; color: #fff; }
+  .tab.active { background: #4a2c1a; color: #fff; }
   .nav { background: #fff; border: 1px solid #e9e4de; border-radius: 14px; padding: 6px; }
   .nav .tab { background: transparent; }
-  .nav .tab.active { background: #9f2d20; }
+  .nav .tab.active { background: #4a2c1a; }
   input, select, textarea { border-color: #ddd6cf; background: #fff; border-radius: 10px; }
-  .resumo b { color: #9f2d20; }
+  .resumo b { color: #4a2c1a; }
   /* tela limpa */
   header #hoje { display: none; }
   header #status { width: auto; }
@@ -133,13 +134,30 @@
   .sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .card { background: #fff; border: 1px solid #e9e4de; border-radius: 14px; padding: 16px; }
   .card > summary ~ * { margin-top: 12px; }
-  #formBox:not([open]) > summary { background: #9f2d20; color: #fff; border-radius: 10px; padding: 12px; text-align: center; list-style: none; }
+  #formBox:not([open]) > summary { background: #4a2c1a; color: #fff; border-radius: 10px; padding: 12px; text-align: center; list-style: none; }
   #formBox[open] > summary { margin-bottom: 12px; }
+  /* visual: creme, marrom-chocolate e dourado */
+  body { background: #fbf7ef; color: #2e2018; }
+  header { flex-direction: column; gap: 0; background: #fffdf8; border-bottom: 2px solid #c9962e; text-align: center; }
+  header h1 { font: 700 34px 'Dancing Script', 'Brush Script MT', cursive; color: #4a2c1a; }
+  .frase { font-size: 13px; color: #8a6414; }
+  section, .card, .nav { background: #fffdf8; border-color: #eee3cc; }
+  button.secondary, .tab { background: #f5eddc; color: #4a2c1a; }
+  .tab.active, .nav .tab.active { background: #4a2c1a; color: #fff; }
+  .nav .tab { background: transparent; }
+  .neg { color: #b3261e; }
+  .atencao { color: #a86a00; }
+  .aviso { background: #f8ecc9; border-radius: 10px; padding: 10px; font-size: 14px; margin: 0 0 8px; }
+  #avisoEstoque { background: #f8ecc9; color: #4a2c1a; }
+  .desenho { width: 30px; height: 30px; vertical-align: middle; margin-right: 8px; fill: none; stroke: #4a2c1a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .classe { display: inline-block; width: 22px; text-align: center; border-radius: 6px; background: #f5eddc; }
+  .classe.A { background: #c9962e; color: #fff; }
 </style>
 </head>
 <body>
 <header>
-  <h1><span class="logo">Le</span>Lanches da Le</h1>
+  <h1>Lanches da Le</h1>
+  <span class="frase">Praticidade e muito sabor</span>
   <span id="hoje" class="muted" style="color:#fbe9e7"></span>
   <span id="status">Conectando...</span>
 </header>
@@ -154,6 +172,7 @@
   </nav>
 
   <div class="tela" id="tela-pedidos">
+  <button type="button" id="avisoEstoque" hidden onclick="abrirTela('estoque', document.getElementById('navEstoque'))"></button>
   <section class="resumo">
     <div id="rsTitulo" class="muted">Vendido hoje</div>
     <b id="rsValor">R$ 0,00</b>
@@ -235,6 +254,10 @@
   <details class="card">
     <summary>Resultado do mês e custos</summary>
     <div id="ctCustos"></div>
+  </details>
+  <details class="card">
+    <summary>Produtos que mais dão lucro</summary>
+    <div id="semABC"></div>
   </details>
   <details class="card">
     <summary>Itens mais vendidos</summary>
@@ -499,7 +522,7 @@ async function montarXlsx(JSZip, abas) {
       `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${topo}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${topo + 18}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Grafico"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="${R}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`);
     const fim = a.linhas.length + 1;
     const pontos = (vals, f) => `<c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${f(v)}</c:v></c:pt>`).join('')}`;
-    const series = a.series.map((c, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${x(a.cab[c])}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val="${i ? 'C9962E' : 'A02D20'}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/><c:cat><c:strRef><c:f>'${a.nome}'!$A$2:$A$${fim}</c:f><c:strCache>${pontos(a.linhas.map(l => l[0]), x)}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>'${a.nome}'!$${col(c)}$2:$${col(c)}$${fim}</c:f><c:numCache>${pontos(a.linhas.map(l => l[c] || 0), v => v)}</c:numCache></c:numRef></c:val></c:ser>`).join('');
+    const series = a.series.map((c, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${x(a.cab[c])}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val="${i ? 'C9962E' : '4A2C1A'}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/><c:cat><c:strRef><c:f>'${a.nome}'!$A$2:$A$${fim}</c:f><c:strCache>${pontos(a.linhas.map(l => l[0]), x)}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>'${a.nome}'!$${col(c)}$2:$${col(c)}$${fim}</c:f><c:numCache>${pontos(a.linhas.map(l => l[c] || 0), v => v)}</c:numCache></c:numRef></c:val></c:ser>`).join('');
     const eixo = (tag, id, cruza, pos, extraXml) => `<c:${tag}><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${extraXml}<c:crossAx val="${cruza}"/></c:${tag}>`;
     parte(`xl/charts/chart${n}.xml`, 'drawingml.chart',
       `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${x(a.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:axId val="1"/><c:axId val="2"/></c:barChart>${eixo('catAx', 1, 2, 'b', '')}${eixo('valAx', 2, 1, 'l', '<c:majorGridlines/><c:numFmt formatCode="#,##0" sourceLinked="0"/>')}</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`);
@@ -525,6 +548,133 @@ async function baixarPlanilha() {
   } catch (e) {
     alert('Não consegui gerar a planilha. Confira a internet e tente de novo.');
   }
+}
+
+// ----- previsão da próxima semana e estoque mínimo -----
+const FERIADOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return dataISO(d); };
+// 5º dia útil do pagamento: sábado conta, domingo e feriado nacional não
+function quintoDiaUtil(mes) {
+  let dia = mes + '-01', n = 0;
+  for (;;) {
+    if (new Date(dia + 'T12:00').getDay() && !FERIADOS.includes(dia.slice(5))) n++;
+    if (n === 5) return dia;
+    dia = somaDias(dia, 1);
+  }
+}
+const semanaDePagamento = ini => [0, 1, 2, 3, 4, 5, 6].some(i => { const d = somaDias(ini, i); return quintoDiaUtil(d.slice(0, 7)) === d; });
+
+// quanto saiu de cada produto em uma lista de pedidos
+function demanda(pedidos) {
+  const m = new Map();
+  pedidos.forEach(o => o.itens.forEach(i => {
+    if (ehDivida(i.nome)) return;
+    const prontos = (composicao(i.nome) || []).filter(x => x.id.startsWith('rec_'));
+    (prontos.length ? prontos : [{ id: 'nome:' + nomeBDJ(i.nome), qtd: 1 }])
+      .forEach(x => m.set(x.id, (m.get(x.id) || 0) + x.qtd * i.qtd));
+  }));
+  return m;
+}
+
+function previsao() {
+  const atual = segunda(dataISO(Date.now())), proxima = somaDias(atual, 7);
+  const porSemana = new Map();
+  state.orders.forEach(o => {
+    const ini = segunda(dataISO(o.criado));
+    porSemana.set(ini, [...(porSemana.get(ini) || []), o]);
+  });
+  let semanas = [];
+  const primeira = [...porSemana.keys()].sort()[0];
+  if (primeira) for (let s = primeira; s < atual; s = somaDias(s, 7)) semanas.push(s);
+  const soAtual = !semanas.length;
+  if (soAtual) semanas = [atual];
+  semanas = semanas.slice(-12);
+  const normais = semanas.filter(s => !semanaDePagamento(s)), pagas = semanas.filter(semanaDePagamento);
+  const base = (normais.length ? normais : semanas).slice(-6);
+  const total = s => [...demanda(porSemana.get(s) || []).values()].reduce((a, b) => a + b, 0);
+  const media = l => l.reduce((a, s) => a + total(s), 0) / (l.length || 1);
+  const ehPagamento = semanaDePagamento(proxima);
+  const aprendeu = pagas.length > 0 && normais.length > 0 && media(normais) > 0;
+  const fator = ehPagamento && aprendeu ? media(pagas) / media(normais) : 1;
+  // média com mais peso para as semanas recentes
+  const soma = new Map();
+  let pesos = 0;
+  base.forEach((s, k) => {
+    pesos += k + 1;
+    demanda(porSemana.get(s) || []).forEach((q, id) => soma.set(id, (soma.get(id) || 0) + q * (k + 1)));
+  });
+  const itens = [...soma].map(([id, q]) => {
+    const r = receitas().find(x => x.id === id);
+    const bandeja = id.startsWith('rec_ris') ? 10 : 1;
+    const prev = Math.ceil(q / pesos * fator / bandeja - 1e-9);
+    const temEstoque = !!r && r.un === 'un';
+    const est = temEstoque ? Math.floor(extra.lote.filter(l => l.receita === id && !(l.validade < dataISO(Date.now()))).reduce((a, l) => a + l.resta, 0) / bandeja) : null;
+    const minimo = Math.ceil(prev * 0.7);
+    const nivel = !temEstoque || !prev ? '' : est < prev * 0.5 ? 'falta' : est < minimo ? 'atencao' : 'ok';
+    return { nome: r ? r.nome : id.slice(5), un: bandeja !== 10 ? 'un' : prev === 1 ? 'bandeja' : 'bandejas', prev, est, minimo, nivel };
+  }).filter(x => x.prev).sort((a, b) => b.prev - a.prev);
+  return { itens, proxima, ehPagamento, aprendeu, soAtual };
+}
+
+const controlaEstoque = () => extra.lote.some(l => receitas().some(r => r.id === l.receita && r.un === 'un'));
+
+function telaPrevisao() {
+  const p = previsao();
+  const rotulo = { falta: '<b class="neg">Falta</b>', atencao: '<b class="atencao">Atenção</b>', ok: '<b class="ok">Ok</b>' };
+  const dia = iso => dataBR(iso).slice(0, 5);
+  return `<section><h2>Próxima semana · ${dia(p.proxima)} a ${dia(somaDias(p.proxima, 6))}</h2>
+    ${p.ehPagamento ? `<p class="aviso">Semana de pagamento: deve vender mais.${p.aprendeu ? '' : ' Ainda sem histórico para calcular quanto a mais.'}</p>` : ''}
+    ${p.itens.map(x => `<div class="lanc"><span>${esc(x.nome)}<br><small class="muted">previsão ${x.prev} ${x.un}${x.est === null ? '' : ` · mínimo ${x.minimo} · tem ${x.est}`}</small></span>${rotulo[x.nivel] || ''}</div>`).join('') || '<p class="muted">Sem vendas para prever.</p>'}
+    ${p.soAtual && p.itens.length ? '<p class="muted">Previsão inicial, só com esta semana.</p>' : ''}
+    ${controlaEstoque() ? '' : '<p class="muted">Lance os lotes abaixo para o alerta comparar com o que você tem.</p>'}
+    </section>`;
+}
+
+function renderAviso() {
+  const faltam = controlaEstoque() ? previsao().itens.filter(x => x.nivel === 'falta') : [];
+  const el = document.getElementById('avisoEstoque');
+  el.hidden = !faltam.length;
+  el.textContent = 'Estoque baixo: ' + faltam.map(x => x.nome.replace(/^Risoles (de )?/i, '')).join(', ');
+}
+
+// ----- curva ABC: o que mais dá lucro nas últimas 4 semanas -----
+function renderABC() {
+  const desde = somaDias(segunda(dataISO(Date.now())), -21);
+  const vendas = new Map();
+  state.orders.filter(o => dataISO(o.criado) >= desde).forEach(o => o.itens.forEach(i => {
+    if (ehDivida(i.nome)) return;
+    const nome = nomeBDJ(i.nome), v = vendas.get(nome) || { nome, qtd: 0, venda: 0 };
+    v.qtd += i.qtd;
+    v.venda += i.qtd * i.preco;
+    vendas.set(nome, v);
+  }));
+  const com = [], sem = [];
+  vendas.forEach(v => {
+    const n = necessidade([{ itens: [{ nome: v.nome, qtd: v.qtd, preco: v.venda / v.qtd }] }], false);
+    if (n.semReceita.size) sem.push(v.nome); else com.push({ ...v, lucro: v.venda - n.custo });
+  });
+  com.sort((a, b) => b.lucro - a.lucro);
+  const total = com.reduce((a, x) => a + Math.max(0, x.lucro), 0);
+  let antes = 0;
+  document.getElementById('semABC').innerHTML = (com.map(x => {
+    const classe = !total ? 'C' : antes / total < 0.8 ? 'A' : antes / total < 0.95 ? 'B' : 'C';
+    antes += Math.max(0, x.lucro);
+    return `<div class="lanc"><span><b class="classe ${classe}">${classe}</b> ${esc(x.nome)}<br><small class="muted">${x.qtd} vendidos · venda ${fmt(x.venda)}</small></span><b>${fmt(x.lucro)}</b></div>`;
+  }).join('') || '<p class="muted">Sem vendas com custo calculado.</p>')
+    + '<p class="muted">A: dá a maior parte do lucro. B: ajuda. C: pesa pouco. Antes dos gastos do mês.</p>'
+    + (sem.length ? `<p class="muted">Sem custo ainda: ${esc(sem.join(', '))}</p>` : '');
+}
+
+// ----- desenhos do cardápio -----
+function desenho(item) {
+  const n = norm(item.nome + ' ' + item.cat);
+  const d = /pizza/.test(item.nome.toLowerCase()) && !/pastel|risol/.test(n) ? '<circle cx="16" cy="16" r="12" fill="#f3e2b8"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="14" cy="21" r="2"/>'
+    : /pastel|risol/.test(n) ? '<path d="M3 22C4 11 11 7 17 8c7 1 11 6 12 14-9 2-18 2-26 0z" fill="#f3e2b8"/><path d="M7 20l2-2M10 15l2-1M15 12h3M21 14l2 2M24 19l2 1"/>'
+    : /bebida|refri|suco|agua|coca/.test(n) ? '<path d="M9 10h14l-2 17H11z" fill="#f3e2b8"/><path d="M17 10l3-7h4M10 16h12"/>'
+    : /doce|bolo|brigadeiro/.test(n) ? '<path d="M8 18h16l-3 10H11z" fill="#f3e2b8"/><path d="M8 18c-2-6 6-6 5-8 4-4 9 0 7 2 6 0 5 5 4 6M16 6V3"/>'
+    : /lanche|hamb|burg|x-/.test(n) ? '<path d="M5 14c1-10 21-10 22 0z" fill="#f3e2b8"/><path d="M4 18l4 2 4-2 4 2 4-2 4 2 4-2M6 23h20c0 4-3 4-5 4H11c-3 0-5 0-5-4z"/>'
+    : '<path d="M16 3c3 7 11 12 10 18-1 9-19 9-20 0-1-6 7-11 10-18z" fill="#f3e2b8"/><path d="M11 21c1 3 3 4 5 4"/>';
+  return `<svg class="desenho" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 }
 
 // Conta do mês: o que sobra é a mão de obra da chefe de produção
@@ -784,7 +934,7 @@ const opcoes = (lista, sel) => lista.map(x => `<option value="${esc(x.id)}" ${x.
 function abrirParte(p) { parte = p; document.activeElement.blur(); renderEstoque(true); }
 
 function renderEstoque(forcar) {
-  renderParte(document.getElementById('estBody'), telaLotes, forcar);
+  renderParte(document.getElementById('estBody'), () => telaPrevisao() + telaLotes(), forcar);
   document.querySelectorAll('#mpAbas button').forEach(b => b.classList.toggle('active', b.dataset.p === parte));
   renderParte(document.getElementById('mpBody'), { insumos: telaInsumos, comprar: telaComprar, receitas: telaReceitas, gastos: () => telaNota() + telaGastos() }[parte], forcar);
 }
@@ -1310,6 +1460,8 @@ function setFiltro(f, btn) {
 }
 
 function render() {
+  renderAviso();
+  renderABC();
   document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const lista = state.orders.filter(noFiltro);
@@ -1482,7 +1634,7 @@ function renderMenu() {
   const t = document.getElementById('menuTable');
   t.innerHTML = state.menu.map(i => `
     <tr>
-      <td>${esc(i.nome)}</td>
+      <td>${desenho(i)}${esc(i.nome)}</td>
       <td class="muted">${esc(i.cat)}</td>
       <td style="text-align:right"><input value="${i.preco.toFixed(2).replace('.', ',')}" style="width:110px;display:inline-block;padding:6px" onchange="editarPreco(${i.id}, this.value)" /></td>
       <td style="text-align:right"><button class="small secondary" onclick="removerItem(${i.id})">Remover</button></td>
