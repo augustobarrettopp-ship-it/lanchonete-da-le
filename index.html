@@ -302,7 +302,12 @@ function falhou(e) {
   alert('Erro no Firebase: ' + e.message);
 }
 const gravarPedido = o => col.doc(o.id).set({ ...o, tipo: 'pedido' }).catch(falhou);
-const gravarMenu = () => { col.doc('menu').set({ tipo: 'menu', itens: state.menu }).catch(falhou); };
+const gravarMenu = () => { col.doc('menu').set({ tipo: 'menu', itens: state.menu, bdj: true }).catch(falhou); };
+
+// Pastel é vendido em bandeja (BDJ) de 10. Pedidos antigos continuam com o nome antigo,
+// mas aparecem somados ao nome novo nas listas.
+const nomeBDJ = nome => /^pastel (de )?(carne|pizza|frango|sortido)( ft)?$/i.test(nome.trim()) ? 'BDJ ' + nome.trim() : nome;
+const ehFT5 = nome => /pastel/i.test(nome) && /ft ?5(?!\d)/i.test(nome);
 
 // Envia uma única vez os pedidos que estavam guardados neste navegador (versão antiga)
 function migrar() {
@@ -327,16 +332,21 @@ function migrar() {
 function ouvir() {
   col.onSnapshot({ includeMetadataChanges: true }, snap => {
     const orders = [];
-    let menu = null;
+    let menu = null, menuNovo = false;
     Object.values(extra).forEach(l => l.length = 0);
     snap.forEach(d => {
       const x = d.data();
-      if (x.tipo === 'menu') menu = x.itens;
+      if (x.tipo === 'menu') { menu = x.itens; menuNovo = x.bdj; }
       else if (x.tipo === 'pedido') orders.push(x);
       else if (extra[x.tipo]) extra[x.tipo].push(x);
     });
     state.orders = orders.sort((a, b) => b.criado - a.criado);
     if (menu) state.menu = menu;
+    // uma única vez, com o cardápio vindo do servidor: tira os "FT 5" e põe BDJ nos pastéis
+    if (menu && !menuNovo && !snap.metadata.fromCache) {
+      state.menu = menu.filter(i => !ehFT5(i.nome)).map(i => ({ ...i, nome: nomeBDJ(i.nome) }));
+      gravarMenu();
+    }
     status(snap.metadata.fromCache || snap.metadata.hasPendingWrites ? '🟡 Aguardando internet...' : '🟢 Sincronizado');
     // não redesenha o cardápio enquanto alguém digita um preço
     render();
@@ -1029,7 +1039,7 @@ function renderSemana() {
     ${semPreco.length ? `<p class="msg err">Lucro ainda incompleto. Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}`;
 
   const qtd = new Map(state.menu.map(i => [i.nome, 0]));
-  pedidos.forEach(o => o.itens.forEach(i => qtd.set(i.nome, (qtd.get(i.nome) || 0) + i.qtd)));
+  pedidos.forEach(o => o.itens.forEach(i => qtd.set(nomeBDJ(i.nome), (qtd.get(nomeBDJ(i.nome)) || 0) + i.qtd)));
   const linhas = [...qtd].sort((a, b) => b[1] - a[1]);
   const maior = Math.max(1, ...linhas.map(l => l[1]));
   document.getElementById('semGrafico').innerHTML = linhas.map(([nome, n]) => `
@@ -1196,7 +1206,7 @@ function mudarNome(k) {
 // Soma o que falta preparar nos pedidos não entregues
 function producao(pedidos) {
   const qtd = new Map();
-  pedidos.forEach(o => o.itens.forEach(i => qtd.set(i.nome, (qtd.get(i.nome) || 0) + i.qtd)));
+  pedidos.forEach(o => o.itens.forEach(i => qtd.set(nomeBDJ(i.nome), (qtd.get(nomeBDJ(i.nome)) || 0) + i.qtd)));
   const hoje = dataISO(Date.now());
   let total = 0, prontos = 0;
   const usado = new Map(), salgados = new Map(); // receita -> unidades a fazer
