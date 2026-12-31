@@ -131,7 +131,10 @@
   .tabs { flex-wrap: nowrap; }
   .tabs .tab { flex: 1; padding-left: 2px; padding-right: 2px; font-size: 13px; }
   .nav { grid-template-columns: repeat(4, 1fr); }
-  .sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sub { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .sub .tab { padding-left: 2px; padding-right: 2px; font-size: 13px; }
+  .campos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .campos label { font-size: 12px; color: #6b5a48; }
   .card { background: #fff; border: 1px solid #e9e4de; border-radius: 14px; padding: 16px; }
   .card > summary ~ * { margin-top: 12px; }
   #formBox:not([open]) > summary { background: #4a2c1a; color: #fff; border-radius: 10px; padding: 12px; text-align: center; list-style: none; }
@@ -270,6 +273,7 @@
   <div class="sub">
     <button class="tab active" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
     <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+    <button class="tab" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
   </div>
   <div id="estBody" class="est"></div>
   </div>
@@ -278,6 +282,7 @@
   <div class="sub">
     <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
     <button class="tab active" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+    <button class="tab" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
   </div>
   <div id="mpAbas">
     <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
@@ -286,6 +291,15 @@
     <button class="tab" data-p="gastos" onclick="abrirParte('gastos')">Gastos e notas</button>
   </div>
   <div id="mpBody" class="est"></div>
+  </div>
+
+  <div class="tela" id="tela-bandejas" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
+    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+    <button class="tab active" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
+  </div>
+  <div id="bdjBody" class="est"></div>
   </div>
 
   <div class="tela" id="tela-cardapio" hidden>
@@ -415,7 +429,7 @@ const INSUMOS = [
   ['tomate','Tomate','g',17.99], ['cebola','Cebola','g',10.99], ['carne','Carne moída','g',35],
   ['milho','Milho verde (pacote)','un',0], ['farinha','Farinha de trigo','g',3.98], ['margarina','Margarina 80%','g',19],
   ['caldo','Caldo de galinha (tablete)','un',7 / 6], ['salg','Sal','g',6], ['acafraog','Açafrão','g',100],
-  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','Embalagem','un',0.3], ['filme','Insulfilme (metro)','un',0.05]
+  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','Embalagem','un',0.3], ['filme','Insulfilme (metro)','un',0.05], ['bdj_frita','Bandeja frita (com tampa)','un',0], ['bdj_minipizza','Bandeja de mini pizza','un',0], ['bdj_fogaca','Bandeja de fogaça','un',0]
 ].map(([id, nome, un, preco]) => ({ id: 'ins_' + id, nome, un, preco }));
 const rec = (id, nome, rende, un, itens, produto = '') => ({ id: 'rec_' + id, nome, rende, un, produto,
   itens: itens.map(([ref, qtd]) => ({ ref, qtd })) });
@@ -677,6 +691,33 @@ function desenho(item) {
   return `<svg class="desenho" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 }
 
+// ----- bandejas -----
+const BANDEJAS = [['ins_embalagem', 'Risoles congelado'], ['ins_bdj_frita', 'Frita (com tampa)'], ['ins_bdj_minipizza', 'Mini pizza'], ['ins_bdj_fogaca', 'Fogaça']];
+function renderBandejas() {
+  const el = document.getElementById('bdjBody');
+  if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  el.innerHTML = BANDEJAS.map(([id, nome]) => {
+    const x = achar(id);
+    return `<section><div class="lanc"><h2 style="margin:0">${nome}</h2><b>${Math.round(emEstoque(id))} un</b></div>
+      <div class="campos">
+        <label>Contei agora<input inputmode="numeric" placeholder="qtd" onchange="contarBandeja('${id}', this.value)"></label>
+        <label>Preço cada<input inputmode="decimal" value="${x.preco ? x.preco.toFixed(2).replace('.', ',') : ''}" placeholder="R$" onchange="mudarBandeja('${id}', 'preco', this.value)"></label>
+        <label>Número<input value="${esc(x.numero || '')}" onchange="mudarBandeja('${id}', 'numero', this.value)"></label>
+      </div></section>`;
+  }).join('');
+}
+function contarBandeja(id, v) {
+  if (!v.trim()) return;
+  const n = Math.max(0, Math.round(parsePreco(v)));
+  document.activeElement.blur();
+  const dif = n - emEstoque(id);
+  if (dif) gravar('mov', { id: novoId('mov'), ins: id, qtd: dif, valor: 0, data: dataISO(Date.now()) });
+}
+function mudarBandeja(id, campo, v) {
+  document.activeElement.blur();
+  gravar('insumo', { ...achar(id), [campo]: campo === 'preco' ? parsePreco(v) : v.trim() });
+}
+
 // Conta do mês: o que sobra é a mão de obra da chefe de produção
 function renderCustos() {
   const el = document.getElementById('ctCustos');
@@ -768,7 +809,7 @@ function composicao(nome) {
     : sabores.map(x => ({ id: 'rec_ris' + x, qtd: unidades / sabores.length }));
   if (!partes.length) return null;
   // óleo só para os fritos: 2 litros a cada 100
-  if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) partes.push({ id: 'ins_oleo', qtd: 20 * unidades });
+  if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) partes.push({ id: 'ins_oleo', qtd: 20 * unidades }, { id: 'ins_bdj_frita', qtd: unidades / 10 });
   return partes;
 }
 
@@ -1310,6 +1351,21 @@ function darBaixa(itens) {
     baixas.push({ mov: mov.id });
     gravar('mov', mov);
   }
+  // bandejas usadas na entrega (a do congelado já sai quando o lote é lançado)
+  const usadas = new Map();
+  const usar = (id, q) => q && usadas.set(id, (usadas.get(id) || 0) + q);
+  itens.forEach(i => {
+    usar('ins_bdj_frita', Math.ceil((composicao(i.nome) || []).filter(x => x.id === 'ins_bdj_frita').reduce((t, x) => t + x.qtd * i.qtd, 0)));
+    if (/mini ?pizza/.test(norm(i.nome))) usar('ins_bdj_minipizza', i.qtd);
+    if (/fogaca/.test(norm(i.nome))) usar('ins_bdj_fogaca', i.qtd);
+  });
+  usadas.forEach((q, id) => {
+    const usa = Math.min(q, Math.max(0, emEstoque(id)));
+    if (usa <= 0) return;
+    const mov = { id: novoId('mov'), ins: id, qtd: -usa, valor: 0, data: hoje };
+    baixas.push({ mov: mov.id });
+    gravar('mov', mov);
+  });
   return { baixas, faltou };
 }
 
@@ -1462,6 +1518,7 @@ function setFiltro(f, btn) {
 function render() {
   renderAviso();
   renderABC();
+  renderBandejas();
   document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const lista = state.orders.filter(noFiltro);
