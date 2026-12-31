@@ -939,7 +939,9 @@ const mesclar = (base, salvos) => {
   salvos.forEach(x => m.set(x.id, x));
   return [...m.values()].filter(x => !x.removido);
 };
-const insumos = () => mesclar(INSUMOS, extra.insumo).filter(i => !ANTIGOS.includes(i.id))
+// fora das receitas: só escondidos da tela, os dados continuam guardados
+const ESCONDIDOS = ['ins_nota_coxao-mole', 'ins_nota_fermento', 'ins_nota_sazon', 'ins_nota_erva-kitano', 'ins_nota_vinagre'];
+const insumos = () => mesclar(INSUMOS, extra.insumo).filter(i => !ANTIGOS.includes(i.id) && !ESCONDIDOS.includes(i.id))
   .map(i => i.id === 'ins_embalagem' ? { ...i, nome: 'BDJ pastéis (congelados)' } : i);
 const COLHER = { ins_sal: ['ins_salg', 15], ins_acafrao: ['ins_acafraog', 7] };
 const ANTIGOS = ['ins_cheiro', 'ins_sal', 'ins_acafrao'];
