@@ -262,6 +262,7 @@
     <h2>Clientes</h2>
     <div class="totais" id="ctTotais"></div>
     <input id="ctBusca" placeholder="Buscar cliente" autocomplete="off" oninput="renderContas()" />
+    <select id="ctOrdem" onchange="renderContas()"><option value="divida">Ordenar: maior dívida</option><option value="compras">Ordenar: mais compras pagas</option><option value="recente">Ordenar: compra mais recente</option></select>
   </section>
   <details class="card" id="atrasosBox"><summary>Atrasos</summary><div id="atrasos"></div></details>
   <div id="ctLista"></div>
@@ -1238,8 +1239,14 @@ function lancarDesperdicio() {
     if (base > emEstoque(ins.id) + 0.001 && !confirm('Tem menos que isso no estoque. Lançar mesmo assim?')) return;
     gravar('mov', { id: novoId('mov'), ins: ins.id, qtd: -base, valor: 0, perda: true, motivo, obs, data });
   } else {
-    // item que não está na lista de crus (ex.: cheiro-verde): fica só registrado, sem mexer no estoque
-    gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: 0, perda: true, motivo, obs, nome, quantidade: qtd, un, data });
+    // item que ainda não está no estoque (ex.: cheiro-verde): cria o item e tira a quantidade
+    const un2 = un === 'kg' || un === 'g' ? 'g' : un === 'L' || un === 'ml' ? 'ml' : 'un';
+    const novo = { id: 'ins_' + norm(nome).replace(/[^a-z0-9]+/g, '-'), nome, un: un2, preco: 0 };
+    const base = converter(qtd, un, un2);
+    if (!base) return alert('Confira a unidade do item.');
+    if (!confirm(`${nome} não tem entrada no estoque, então vai ficar negativo. Lançar mesmo assim? (o certo é lançar a compra depois)`)) return;
+    gravar('insumo', novo);
+    gravar('mov', { id: novoId('mov'), ins: novo.id, qtd: -base, valor: 0, perda: true, motivo, obs, data });
   }
   ['dsNome', 'dsQtd', 'dsObs'].forEach(id => document.getElementById(id).value = '');
   mostra(document.getElementById('quickMsg'), `Desperdício de ${nome} lançado.`, true);
@@ -1960,6 +1967,15 @@ function renderFechamento() {
     <p id="fechDif" class="muted">${difTexto()}</p>`;
 }
 
+// Perfil do cliente: quantas vezes pagou, quanto compra e com que frequência
+function perfilCliente(l) {
+  const pagos = l.filter(o => o.status === 'pago');
+  const datas = [...new Set(l.map(o => dataISO(o.criado)))].sort();
+  const freq = datas.length > 1 ? Math.round(diasEntre(datas[0], datas[datas.length - 1]) / (datas.length - 1)) : null;
+  return `Pagou ${pagos.length} de ${l.length} pedido(s) · compra média ${fmt(soma(l) / l.length)} · última compra ${dataBR(datas[datas.length - 1])}` +
+    (freq === null ? ' · primeira compra' : ` · compra a cada ~${freq} dias`) + ` · cliente desde ${dataBR(datas[0])}`;
+}
+
 function renderContas() {
   const devidos = state.orders.filter(o => o.status === 'pendente');
   renderAtrasos(devidos);
@@ -1970,8 +1986,16 @@ function renderContas() {
 
   const busca = norm(document.getElementById('ctBusca').value);
   const divida = l => soma(l.filter(o => o.status === 'pendente'));
+  const ordem = document.getElementById('ctOrdem')?.value || 'divida';
+  const pagosDe = l => l.filter(o => o.status === 'pago').length;
+  const maisRecente = l => Math.max(...l.map(o => o.criado));
+  const criterio = {
+    divida: (a, b) => divida(b[1]) - divida(a[1]),
+    compras: (a, b) => pagosDe(b[1]) - pagosDe(a[1]) || divida(b[1]) - divida(a[1]),
+    recente: (a, b) => maisRecente(b[1]) - maisRecente(a[1])
+  }[ordem];
   const clientes = [...agrupar(state.orders)].filter(([k]) => k.includes(busca))
-    .sort((a, b) => divida(b[1]) - divida(a[1]) || a[0].localeCompare(b[0]));
+    .sort((a, b) => criterio(a, b) || a[0].localeCompare(b[0]));
 
   document.getElementById('ctLista').innerHTML = clientes.map(([k, l]) => {
     const itens = new Map();
@@ -1983,6 +2007,7 @@ function renderContas() {
         <span class="total">${deve ? 'Deve ' + fmt(deve) : 'Em dia'}</span>
       </div>
       <p>Comprou ${l.length} ${l.length === 1 ? 'vez' : 'vezes'} · total ${fmt(soma(l))} · pagou ${fmt(soma(l) - deve)}</p>
+      <p class="muted">${perfilCliente(l)}</p>
       <p class="muted">${[...itens].sort((a, b) => b[1] - a[1]).map(([n, q]) => q + ' ' + esc(n)).join(' · ')}</p>
       <div class="actions">
         ${deve ? `<button class="small green" data-k="${esc(k)}" onclick="receberTudo(this.dataset.k)">Receber tudo</button>` : ''}
