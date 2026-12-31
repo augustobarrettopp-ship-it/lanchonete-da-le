@@ -45,6 +45,8 @@
   .chips:empty { display: none; }
   .item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 15px; }
   .item span { flex: 1; }
+  .item .desenho { width: 38px; height: 38px; margin: 0; flex: none; }
+  .item span { font-size: 17px; }
   .item b { min-width: 24px; text-align: center; }
   .item button { width: 44px; padding: 8px 0; font-size: 18px; }
   #escolhidos { font-weight: 700; margin: 10px 0; font-size: 14px; }
@@ -1341,7 +1343,7 @@ function renderForm() {
     `<button type="button" class="small tab ${c === categoria ? 'active' : ''}" data-c="${esc(c)}" onclick="categoria = this.dataset.c; renderForm()">${esc(c)}</button>`).join('');
   document.getElementById('itensForm').innerHTML = state.menu.filter(i => i.cat === categoria).map(i => {
     const n = carrinho.get(i.nome)?.qtd || 0;
-    return `<div class="item"><span>${esc(i.nome)} <small class="muted">${fmt(i.preco)}</small></span>
+    return `<div class="item">${desenho(i)}<span>${esc(i.nome)} <small class="muted">${fmt(i.preco)}</small></span>
       <button type="button" class="secondary" aria-label="Tirar ${esc(i.nome)}" onclick="somar(${i.id}, -1)" ${n ? '' : 'disabled'}>−</button><b>${n}</b>
       <button type="button" aria-label="Colocar ${esc(i.nome)}" onclick="somar(${i.id}, 1)">+</button></div>`;
   }).join('');
