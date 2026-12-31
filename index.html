@@ -446,10 +446,19 @@ function ouvir() {
       gravarMenu();
     }
     status(snap.metadata.fromCache || snap.metadata.hasPendingWrites ? '🟡 Aguardando internet...' : '🟢 Sincronizado');
-    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) importarNotas();
+    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) { apagarForaDasReceitas(); importarNotas(); }
     // não redesenha o cardápio enquanto alguém digita um preço
     render();
   }, falhou);
+}
+
+// pedido do Augusto (31/12): apagar estes cadastros que não usa. Só apaga se não houver compra nem receita usando
+function apagarForaDasReceitas() {
+  ['ins_nota_coxao-mole', 'ins_nota_fermento', 'ins_nota_sazon', 'ins_nota_erva-kitano', 'ins_nota_vinagre'].forEach(id => {
+    const existe = extra.insumo.some(i => i.id === id);
+    const usado = extra.mov.some(m => m.ins === id) || extra.receita.some(r => (r.itens || []).some(i => i.ref === id));
+    if (existe && !usado) col.doc(id).delete().catch(falhou);
+  });
 }
 
 // ===== ESTOQUE, LOTES, RECEITAS E CUSTOS =====
