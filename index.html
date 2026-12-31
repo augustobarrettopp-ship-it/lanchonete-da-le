@@ -377,7 +377,7 @@ const RECEITAS = [
 const extra = { insumo: [], receita: [], mov: [], lote: [], config: [] };
 
 // Gastos invisíveis por mês (estimativas, editáveis na Contabilidade). Óleo e perdas já entram por unidade.
-const INVISIVEIS = [['gas', 'Gás (botijão)', 124], ['sabao', 'Sabão e detergente', 15], ['bucha', 'Bucha e bombril', 10], ['energia', 'Energia (freezer)', 0]];
+const INVISIVEIS = [['gas', 'Gás (botijão)', 124], ['sabao', 'Sabão e detergente', 15], ['bucha', 'Bucha e bombril', 10], ['energia', 'Energia (fritadeira e fornos)', 143]];
 const invisivel = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? INVISIVEIS.find(x => x[0] === id)[2];
 const totalInvisivel = () => INVISIVEIS.reduce((s, [id]) => s + invisivel(id), 0);
 function mudarInvisivel(id, v) {
