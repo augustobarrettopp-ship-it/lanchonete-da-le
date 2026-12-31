@@ -155,6 +155,13 @@
   .desenho { width: 30px; height: 30px; vertical-align: middle; margin-right: 8px; fill: none; stroke: #4a2c1a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .classe { display: inline-block; width: 22px; text-align: center; border-radius: 6px; background: #f5eddc; }
   .classe.A { background: #c9962e; color: #fff; }
+  .bandeja { padding: 12px 0; border-bottom: 1px solid #eee3cc; }
+  .bandeja-topo { display: flex; justify-content: space-between; gap: 8px; font-size: 18px; margin-bottom: 8px; }
+  .bandeja-soma { display: flex; gap: 8px; }
+  .bandeja-soma input { flex: 1; min-width: 0; font-size: 18px; }
+  .bandeja-soma button { font-size: 16px; }
+  .bandeja summary { font-size: 15px; margin-top: 8px; }
+  #bdjBox > summary { font-size: 19px; }
 </style>
 </head>
 <body>
@@ -273,16 +280,18 @@
   <div class="sub">
     <button class="tab active" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
     <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
-    <button class="tab" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
   </div>
   <div id="estBody" class="est"></div>
+  <details class="card" id="bdjBox">
+    <summary>Bandejas</summary>
+    <div id="bdjBody"></div>
+  </details>
   </div>
 
   <div class="tela" id="tela-materia" hidden>
   <div class="sub">
     <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
     <button class="tab active" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
-    <button class="tab" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
   </div>
   <div id="mpAbas">
     <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
@@ -291,15 +300,6 @@
     <button class="tab" data-p="gastos" onclick="abrirParte('gastos')">Gastos e notas</button>
   </div>
   <div id="mpBody" class="est"></div>
-  </div>
-
-  <div class="tela" id="tela-bandejas" hidden>
-  <div class="sub">
-    <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
-    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
-    <button class="tab active" onclick="abrirTela('bandejas', document.getElementById('navEstoque'))">Bandejas</button>
-  </div>
-  <div id="bdjBody" class="est"></div>
   </div>
 
   <div class="tela" id="tela-cardapio" hidden>
@@ -696,15 +696,27 @@ const BANDEJAS = [['ins_embalagem', 'Risoles congelado'], ['ins_bdj_frita', 'Fri
 function renderBandejas() {
   const el = document.getElementById('bdjBody');
   if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-  el.innerHTML = BANDEJAS.map(([id, nome]) => {
+  const abertos = [...(el.querySelectorAll?.('details') || [])].map(d => d.open);
+  el.innerHTML = BANDEJAS.map(([id, nome], k) => {
     const x = achar(id);
-    return `<section><div class="lanc"><h2 style="margin:0">${nome}</h2><b>${Math.round(emEstoque(id))} un</b></div>
+    return `<div class="bandeja"><div class="bandeja-topo"><span>${nome}</span><b>${Math.round(emEstoque(id))} un</b></div>
+      <div class="bandeja-soma"><input id="soma_${id}" inputmode="numeric" placeholder="Quantas?" aria-label="Quantas bandejas de ${nome}">
+      <button type="button" onclick="somarBandeja('${id}')">Adicionar</button></div>
+      <details ${abertos[k] ? 'open' : ''}><summary>Corrigir</summary>
       <div class="campos">
-        <label>Contei agora<input inputmode="numeric" placeholder="qtd" onchange="contarBandeja('${id}', this.value)"></label>
+        <label>Contei agora<input inputmode="numeric" onchange="contarBandeja('${id}', this.value)"></label>
         <label>Preço cada<input inputmode="decimal" value="${x.preco ? x.preco.toFixed(2).replace('.', ',') : ''}" placeholder="R$" onchange="mudarBandeja('${id}', 'preco', this.value)"></label>
         <label>Número<input value="${esc(x.numero || '')}" onchange="mudarBandeja('${id}', 'numero', this.value)"></label>
-      </div></section>`;
+      </div></details></div>`;
   }).join('');
+}
+function somarBandeja(id) {
+  const campo = document.getElementById('soma_' + id);
+  const n = Math.round(parsePreco(campo.value));
+  if (!(n > 0)) return;
+  campo.value = '';
+  campo.blur();
+  gravar('mov', { id: novoId('mov'), ins: id, qtd: n, valor: 0, data: dataISO(Date.now()) });
 }
 function contarBandeja(id, v) {
   if (!v.trim()) return;
