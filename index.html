@@ -43,20 +43,6 @@
   [hidden] { display: none !important; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .chips:empty { display: none; }
-  /* vitrine: tela bonita para o cliente ver e escolher */
-  .vitrine { position: fixed; inset: 0; z-index: 50; background: #fbf7ef; overflow-y: auto; padding: 14px 14px 110px; }
-  .vitrine[hidden] { display: none; }
-  .vitrine header { border-radius: 16px; margin-bottom: 10px; }
-  .vitrine h3 { font: 700 22px Georgia, serif; color: #4a2c1a; margin: 18px 0 8px; }
-  .vi-item { display: flex; align-items: center; gap: 10px; background: #fffdf8; border: 1px solid #eee3cc; border-radius: 16px; padding: 10px; margin-bottom: 10px; }
-  .vi-item .desenho { width: 56px; height: 56px; margin: 0; flex: none; }
-  .vi-item .nome { flex: 1; font-size: 19px; line-height: 1.25; }
-  .vi-item .nome small { font-size: 16px; }
-  .vi-item button { width: 52px; min-height: 52px; font-size: 26px; padding: 0; }
-  .vi-item b { min-width: 30px; font-size: 22px; text-align: center; }
-  .vi-total { position: fixed; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; align-items: center; background: #4a2c1a; color: #fff; border-radius: 16px; padding: 14px 18px; font-size: 22px; }
-  .vi-total button { background: #fff; color: #4a2c1a; font-size: 18px; min-height: 48px; }
-  .item .desenho { width: 30px; height: 30px; margin: 0; flex: none; }
   .item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 15px; }
   .item span { flex: 1; }
   .item b { min-width: 24px; text-align: center; }
@@ -222,7 +208,6 @@
     <div class="chips" id="categorias"></div>
     <div id="itensForm"></div>
     <div id="escolhidos"></div>
-    <button type="button" class="secondary" style="width:100%;margin-top:8px" onclick="abrirVitrine()">Mostrar ao cliente</button>
     <label class="check"><input type="checkbox" id="quickEntregue" /> Já foi entregue</label>
     <label class="check"><input type="checkbox" id="quickPago" /> Já foi pago</label>
     <button type="button" class="link" id="btObs" onclick="mostrarObs()">+ Adicionar observação</button>
@@ -367,12 +352,6 @@
 
 </main>
 
-<div class="vitrine" id="vitrine" hidden>
-  <header><h1>Lanches da Le</h1><span class="frase">Praticidade e muito sabor</span></header>
-  <p class="muted">Escolha o que quiser. O total aparece embaixo.</p>
-  <div id="vitrineBody"></div>
-  <div class="vi-total"><span>Total <b id="vitrineTotal">R$ 0,00</b></span><button type="button" onclick="fecharVitrine()">Voltar</button></div>
-</div>
 <script>
 const KEY = 'pedidos_lanchonete_v1';
 const fmt = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1362,35 +1341,13 @@ function renderForm() {
     `<button type="button" class="small tab ${c === categoria ? 'active' : ''}" data-c="${esc(c)}" onclick="categoria = this.dataset.c; renderForm()">${esc(c)}</button>`).join('');
   document.getElementById('itensForm').innerHTML = state.menu.filter(i => i.cat === categoria).map(i => {
     const n = carrinho.get(i.nome)?.qtd || 0;
-    return `<div class="item">${desenho(i)}<span>${esc(i.nome)} <small class="muted">${fmt(i.preco)}</small></span>
+    return `<div class="item"><span>${esc(i.nome)} <small class="muted">${fmt(i.preco)}</small></span>
       <button type="button" class="secondary" aria-label="Tirar ${esc(i.nome)}" onclick="somar(${i.id}, -1)" ${n ? '' : 'disabled'}>−</button><b>${n}</b>
       <button type="button" aria-label="Colocar ${esc(i.nome)}" onclick="somar(${i.id}, 1)">+</button></div>`;
   }).join('');
-  renderVitrine();
   const itens = [...carrinho.values()];
   document.getElementById('escolhidos').textContent = itens.length
     ? itens.map(i => i.qtd + ' ' + i.nome).join(' · ') + ' — ' + fmt(totalPedido({ itens })) : '';
-}
-
-function abrirVitrine() {
-  document.getElementById('vitrine').hidden = false;
-  renderVitrine();
-}
-function fecharVitrine() {
-  document.getElementById('vitrine').hidden = true;
-}
-// mesma sacola do formulário: o que o cliente escolhe aparece no pedido
-function renderVitrine() {
-  const caixa = document.getElementById('vitrine');
-  if (!caixa || caixa.hidden) return;
-  const cats = [...new Set(state.menu.map(i => i.cat))];
-  document.getElementById('vitrineBody').innerHTML = cats.map(c => `<h3>${esc(c)}</h3>` + state.menu.filter(i => i.cat === c).map(i => {
-    const n = carrinho.get(i.nome)?.qtd || 0;
-    return `<div class="vi-item">${desenho(i)}<span class="nome">${esc(i.nome)}<br><small class="muted">${fmt(i.preco)}</small></span>
-      <button type="button" class="secondary" aria-label="Tirar ${esc(i.nome)}" onclick="somar(${i.id}, -1)" ${n ? '' : 'disabled'}>−</button><b>${n}</b>
-      <button type="button" aria-label="Colocar ${esc(i.nome)}" onclick="somar(${i.id}, 1)">+</button></div>`;
-  }).join('')).join('');
-  document.getElementById('vitrineTotal').textContent = fmt(totalPedido({ itens: [...carrinho.values()] }));
 }
 
 function somar(id, d) {
