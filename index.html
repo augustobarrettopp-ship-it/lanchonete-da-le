@@ -124,6 +124,17 @@
   .nav .tab.active { background: #9f2d20; }
   input, select, textarea { border-color: #ddd6cf; background: #fff; border-radius: 10px; }
   .resumo b { color: #9f2d20; }
+  /* tela limpa */
+  header #hoje { display: none; }
+  header #status { width: auto; }
+  .tabs { flex-wrap: nowrap; }
+  .tabs .tab { flex: 1; padding-left: 2px; padding-right: 2px; font-size: 13px; }
+  .nav { grid-template-columns: repeat(4, 1fr); }
+  .sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .card { background: #fff; border: 1px solid #e9e4de; border-radius: 14px; padding: 16px; }
+  .card > summary ~ * { margin-top: 12px; }
+  #formBox:not([open]) > summary { background: #9f2d20; color: #fff; border-radius: 10px; padding: 12px; text-align: center; list-style: none; }
+  #formBox[open] > summary { margin-bottom: 12px; }
 </style>
 </head>
 <body>
@@ -137,10 +148,8 @@
 
   <nav class="nav">
     <button class="tab active" onclick="abrirTela('pedidos', this)">Pedidos</button>
-    <button class="tab" onclick="abrirTela('contas', this)">Contabilidade</button>
-    <button class="tab" onclick="abrirTela('semana', this)">Métricas</button>
-    <button class="tab" onclick="abrirTela('estoque', this)">Estoque</button>
-    <button class="tab" onclick="abrirTela('materia', this)">Matéria-prima</button>
+    <button class="tab" id="navDinheiro" onclick="abrirTela('semana', this)">Dinheiro</button>
+    <button class="tab" id="navEstoque" onclick="abrirTela('estoque', this)">Estoque</button>
     <button class="tab" onclick="abrirTela('cardapio', this)">Cardápio</button>
   </nav>
 
@@ -152,7 +161,8 @@
   </section>
 
   <section>
-    <h2 id="formTitulo">Novo pedido</h2>
+    <details id="formBox">
+    <summary id="formTitulo">+ Novo pedido</summary>
     <input id="quickInput" placeholder="Nome do cliente" autocomplete="off" oninput="sugerirNomes()" />
     <div class="chips" id="sugestoes"></div>
     <div class="chips" id="categorias"></div>
@@ -165,6 +175,7 @@
     <button id="btSalvar" style="width:100%;margin-top:8px" onclick="criarPedidoRapido()">Salvar pedido</button>
     <button type="button" class="link" id="btCancelar" onclick="limparForm()" hidden>Cancelar edição</button>
     <div id="quickMsg"></div>
+    </details>
   </section>
 
   <section>
@@ -192,16 +203,23 @@
   </div>
 
   <div class="tela" id="tela-contas" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('semana', document.getElementById('navDinheiro'))">Resultado</button>
+    <button class="tab active" onclick="abrirTela('contas', document.getElementById('navDinheiro'))">Clientes</button>
+  </div>
   <section>
-    <h2>Contabilidade</h2>
+    <h2>Clientes</h2>
     <div class="totais" id="ctTotais"></div>
     <input id="ctBusca" placeholder="Buscar cliente" autocomplete="off" oninput="renderContas()" />
   </section>
-  <section id="ctCustos"></section>
   <div id="ctLista"></div>
   </div>
 
   <div class="tela" id="tela-semana" hidden>
+  <div class="sub">
+    <button class="tab active" onclick="abrirTela('semana', document.getElementById('navDinheiro'))">Resultado</button>
+    <button class="tab" onclick="abrirTela('contas', document.getElementById('navDinheiro'))">Clientes</button>
+  </div>
   <section>
     <div class="semana-nav">
       <button class="secondary" aria-label="Semana anterior" onclick="mudarSemana(-1)">‹</button>
@@ -211,20 +229,33 @@
     <div id="semResumo"></div>
   </section>
   <section>
-    <h2>Lucro x custos da semana</h2>
+    <h2>Lucro da semana</h2>
     <div id="semLucro"></div>
   </section>
-  <section>
-    <h2>Unidades vendidas por item</h2>
+  <details class="card">
+    <summary>Resultado do mês e custos</summary>
+    <div id="ctCustos"></div>
+  </details>
+  <details class="card">
+    <summary>Itens mais vendidos</summary>
     <div id="semGrafico"></div>
-  </section>
+  </details>
+  <button type="button" onclick="baixarPlanilha()">Baixar planilha de custos</button>
   </div>
 
   <div class="tela" id="tela-estoque" hidden>
+  <div class="sub">
+    <button class="tab active" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
+    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+  </div>
   <div id="estBody" class="est"></div>
   </div>
 
   <div class="tela" id="tela-materia" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
+    <button class="tab active" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+  </div>
   <div id="mpAbas">
     <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
     <button class="tab" data-p="comprar" onclick="abrirParte('comprar')">O que comprar</button>
@@ -391,7 +422,6 @@ function mudarInvisivel(id, v) {
 }
 
 // ----- planilha de custos (.xlsx com gráficos) -----
-const BOTAO_PLANILHA = '<button type="button" onclick="baixarPlanilha()" style="width:100%;margin:10px 0">Baixar planilha de custos</button>';
 const carregarZip = () => window.JSZip ? Promise.resolve() : new Promise((ok, erro) => {
   const t = document.createElement('script');
   t.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
@@ -509,7 +539,7 @@ function renderCustos() {
     const c = necessidade([{ itens: [{ nome: m.nome, qtd: 1, preco: m.preco }] }], false);
     return `<div class="lanc"><span>${esc(m.nome)}</span><b>${c.semReceita.size ? 'falta dado' : fmt(c.custo)}</b></div>`;
   }).join('');
-  el.innerHTML = `${BOTAO_PLANILHA}<h2>Resultado do mês</h2>
+  el.innerHTML = `
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
     <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>− ${fmt(n.custo)}</b></div>
     <div class="lanc"><span>Gastos invisíveis</span><b>− ${fmt(gastos)}</b></div>
@@ -1021,7 +1051,7 @@ function limparForm() {
   document.getElementById('quickPago').checked = false;
   document.getElementById('btObs').hidden = false;
   document.getElementById('btCancelar').hidden = true;
-  document.getElementById('formTitulo').textContent = 'Novo pedido';
+  document.getElementById('formTitulo').textContent = '+ Novo pedido';
   document.getElementById('btSalvar').textContent = 'Salvar pedido';
   document.getElementById('quickMsg').innerHTML = '';
   renderForm();
@@ -1043,6 +1073,7 @@ function editar(id) {
   if (o.obs) { mostrarObs(); document.getElementById('quickObs').value = o.obs; }
   document.getElementById('btCancelar').hidden = false;
   document.getElementById('formTitulo').textContent = 'Editar pedido de ' + o.nome;
+  document.getElementById('formBox').open = true;
   document.getElementById('btSalvar').textContent = 'Salvar alterações';
   document.getElementById('formTitulo').scrollIntoView({ behavior: 'smooth' });
 }
@@ -1194,16 +1225,21 @@ function renderSemana() {
   const gastos = Math.max(0, totalInvisivel() * 7 / 30 - n.energia);
   const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
   const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
-  document.getElementById('semLucro').innerHTML = `
-    ${BOTAO_PLANILHA}
-    <p class="muted">Inclui 1% de perda, energia da fritura, insulfilme e gastos invisíveis (estimativas).</p>
+  const lucro = n.vendaComReceita - n.custo - gastos;
+  const caixa = document.getElementById('semLucro');
+  const aberto = caixa.querySelector?.('details')?.open;
+  caixa.innerHTML = `
+    <div class="resumo"><b class="${lucro < 0 ? 'neg' : 'ok'}">${fmt(lucro)}</b>
+    <div class="muted">mão de obra da produção (estimativa)</div></div>
+    ${n.semReceita.size || semPreco.length ? '<p class="msg err">Conta parcial: faltam dados de alguns itens.</p>' : ''}
+    <details ${aberto ? 'open' : ''}><summary>Ver a conta</summary>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
-    <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>${fmt(n.custo)}</b></div>
-    <div class="lanc"><span>Gastos invisíveis (semana)</span><b>${fmt(gastos)}</b></div>
-    <div class="lanc"><span>Lucro estimado (mão de obra)</span><b class="${n.vendaComReceita - n.custo - gastos < 0 ? 'neg' : 'ok'}">${fmt(n.vendaComReceita - n.custo - gastos)}</b></div>
+    <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>− ${fmt(n.custo)}</b></div>
+    <div class="lanc"><span>Gastos invisíveis (semana)</span><b>− ${fmt(gastos)}</b></div>
     <div class="lanc"><span>Compras lançadas na semana</span><b>${fmt(compras)}</b></div>
     ${n.semReceita.size ? `<p class="muted">Fora do cálculo, sem receita: ${esc([...n.semReceita].join(', '))}</p>` : ''}
-    ${semPreco.length ? `<p class="msg err">Lucro ainda incompleto. Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}`;
+    ${semPreco.length ? `<p class="muted">Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}
+    </details>`;
 
   const qtd = new Map(state.menu.map(i => [i.nome, 0]));
   pedidos.forEach(o => o.itens.forEach(i => qtd.set(nomeBDJ(i.nome), (qtd.get(nomeBDJ(i.nome)) || 0) + i.qtd)));
