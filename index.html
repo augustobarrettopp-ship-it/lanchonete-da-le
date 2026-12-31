@@ -130,7 +130,12 @@
   header #status { width: auto; }
   .tabs { flex-wrap: nowrap; }
   .tabs .tab { flex: 1; padding-left: 2px; padding-right: 2px; font-size: 13px; }
-  .nav { grid-template-columns: repeat(4, 1fr); }
+  .nav { grid-template-columns: repeat(5, 1fr); gap: 2px; }
+  .nav .tab { padding-left: 0; padding-right: 0; font-size: 13px; }
+  #sugReceitas { display: flex; flex-direction: column; gap: 10px; }
+  .rec summary { font-size: 17px; }
+  .rec a { display: block; text-align: center; padding: 10px; margin-top: 10px; border-radius: 10px; background: #f5eddc; color: #4a2c1a; }
+  .rec input { width: 110px; }
   .sub { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
   .sub .tab { padding-left: 2px; padding-right: 2px; font-size: 13px; }
   .campos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -180,6 +185,7 @@
     <button class="tab" id="navDinheiro" onclick="abrirTela('semana', this)">Dinheiro</button>
     <button class="tab" id="navEstoque" onclick="abrirTela('estoque', this)">Estoque</button>
     <button class="tab" onclick="abrirTela('cardapio', this)">Cardápio</button>
+    <button class="tab" onclick="abrirTela('sugestao', this)">Sugestão</button>
   </nav>
 
   <div class="tela" id="tela-pedidos">
@@ -303,6 +309,17 @@
   <div id="mpBody" class="est"></div>
   </div>
 
+  <div class="tela" id="tela-sugestao" hidden>
+  <p class="muted">Gosto da região (Mato Grosso do Sul): influência paraguaia e árabe.</p>
+  <div id="sugReceitas"></div>
+  <details class="card">
+    <summary>Ideias para o app</summary>
+    <textarea id="sugTexto" placeholder="Escreva o que quer mudar"></textarea>
+    <button type="button" style="width:100%;margin-top:8px" onclick="salvarSugestao()">Guardar ideia</button>
+    <div id="sugLista"></div>
+  </details>
+  </div>
+
   <div class="tela" id="tela-cardapio" hidden>
   <section>
     <h2>Cardápio e preços</h2>
@@ -318,17 +335,6 @@
   </section>
   </div>
 
-  <details class="card" id="sugBox">
-    <summary>Sugestões</summary>
-    <h2>Receitas para testar</h2>
-    <div class="lanc"><a href="https://www.receiteria.com.br/receita/enroladinho-de-presunto-e-queijo/" target="_blank" rel="noopener">Enroladinho de presunto e queijo</a></div>
-    <div class="lanc"><a href="https://www.receiteria.com.br/receita/esfiha-de-carne-fechada" target="_blank" rel="noopener">Esfiha de carne</a></div>
-    <div class="lanc"><a href="https://www.receiteria.com.br/receita/torta-salgada-no-pote/" target="_blank" rel="noopener">Torta de frango no pote</a></div>
-    <h2 style="margin-top:16px">Ideias para o app</h2>
-    <textarea id="sugTexto" placeholder="Escreva o que quer mudar"></textarea>
-    <button type="button" style="width:100%;margin-top:8px" onclick="salvarSugestao()">Guardar ideia</button>
-    <div id="sugLista"></div>
-  </details>
 </main>
 
 <script>
@@ -441,7 +447,7 @@ const INSUMOS = [
   ['tomate','Tomate','g',17.99], ['cebola','Cebola','g',10.99], ['carne','Carne moída','g',35],
   ['milho','Milho verde (pacote)','un',0], ['farinha','Farinha de trigo','g',3.98], ['margarina','Margarina 80%','g',19],
   ['caldo','Caldo de galinha (tablete)','un',7 / 6], ['salg','Sal','g',6], ['acafraog','Açafrão','g',100],
-  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','Embalagem','un',0.3], ['filme','Insulfilme (metro)','un',0.05], ['bdj_frita','Bandeja frita (com tampa)','un',0], ['bdj_minipizza','Bandeja de mini pizza','un',0], ['bdj_fogaca','Bandeja de fogaça','un',0]
+  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','BDJ pastéis (congelados)','un',0.3], ['filme','Insulfilme (metro)','un',0.05], ['bdj_frita','Bandeja frita (com tampa)','un',0], ['bdj_minipizza','Bandeja de mini pizza','un',0], ['bdj_fogaca','Bandeja de fogaça','un',0]
 ].map(([id, nome, un, preco]) => ({ id: 'ins_' + id, nome, un, preco }));
 const rec = (id, nome, rende, un, itens, produto = '') => ({ id: 'rec_' + id, nome, rende, un, produto,
   itens: itens.map(([ref, qtd]) => ({ ref, qtd })) });
@@ -704,7 +710,7 @@ function desenho(item) {
 }
 
 // ----- bandejas -----
-const BANDEJAS = [['ins_embalagem', 'Risoles congelado'], ['ins_bdj_frita', 'Frita (com tampa)'], ['ins_bdj_minipizza', 'Mini pizza'], ['ins_bdj_fogaca', 'Fogaça']];
+const BANDEJAS = [['ins_embalagem', 'BDJ pastéis'], ['ins_bdj_frita', 'Frita (com tampa)'], ['ins_bdj_minipizza', 'Mini pizza'], ['ins_bdj_fogaca', 'Fogaça']];
 function renderBandejas() {
   const el = document.getElementById('bdjBody');
   if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
@@ -740,6 +746,88 @@ function contarBandeja(id, v) {
 function mudarBandeja(id, campo, v) {
   document.activeElement.blur();
   gravar('insumo', { ...achar(id), [campo]: campo === 'preco' ? parsePreco(v) : v.trim() });
+}
+
+// ----- receitas sugeridas: custo, preço e margem -----
+// preços estimados do que ainda não está na matéria-prima (R$ por kg, L ou unidade); dá para ajustar na tela
+const PRECOS_EXTRA = [['leite', 'Leite (litro)', 5.5], ['ovo', 'Ovo (unidade)', 0.8], ['fermento', 'Fermento seco 10 g', 1.5], ['acucar', 'Açúcar (kg)', 5], ['requeijao', 'Requeijão 200 g', 8], ['polvilho', 'Polvilho doce (kg)', 12], ['meiacura', 'Queijo meia cura (kg)', 55], ['trigoquibe', 'Trigo para quibe (kg)', 14], ['milholata', 'Milho em lata', 4.5], ['cremeleite', 'Creme de leite 200 g', 4], ['molho', 'Molho de tomate 180 g', 2.5], ['paoforma', 'Pão de forma (pacote)', 9], ['batata', 'Batata (kg)', 7], ['cenoura', 'Cenoura (kg)', 6], ['azeitona', 'Azeitona 50 g', 4], ['pote', 'Pote com tampa 300 ml', 0.9], ['forno', 'Energia do forno por fornada', 1.5]];
+// ing: ['i', insumo do app, quantidade em kg/L] ou ['e', preço estimado, quantidade]
+const SUGESTOES = [
+  { id: 'enrolado', nome: 'Enroladinho de presunto e queijo', rende: 15, forno: true, url: 'enroladinho-de-presunto-e-queijo/',
+    ing: [['e','fermento',1], ['e','leite',0.24], ['e','ovo',3], ['e','acucar',0.05], ['i','oleo',0.06], ['i','farinha',0.5], ['i','mussarela',0.3], ['i','presunto',0.3], ['e','requeijao',1]] },
+  { id: 'esfiha', nome: 'Esfiha de carne', rende: 25, forno: true, url: 'esfiha-de-carne-fechada',
+    ing: [['e','leite',0.25], ['i','margarina',0.045], ['e','fermento',1], ['i','oleo',0.045], ['e','acucar',0.025], ['e','ovo',4], ['i','farinha',0.5], ['i','carne',0.4], ['i','cebola',0.1], ['i','tomate',0.1]] },
+  { id: 'chipa', nome: 'Chipa de queijo', rende: 21, forno: true, url: 'chipa-de-queijo/',
+    ing: [['e','polvilho',0.5], ['e','meiacura',0.25], ['i','mussarela',0.25], ['e','ovo',4], ['e','leite',0.3], ['i','oleo',0.08]] },
+  { id: 'quibe', nome: 'Quibe frito', rende: 17, frito: true, url: 'quibe/',
+    ing: [['i','carne',0.45], ['e','trigoquibe',0.25], ['i','cebola',0.08], ['i','alho',0.005]] },
+  { id: 'pote', nome: 'Torta de frango no pote', rende: 15, url: 'torta-salgada-no-pote/', aviso: 'Precisa de geladeira.',
+    ing: [['i','frango',0.5], ['i','cebola',0.15], ['i','alho',0.015], ['e','cenoura',0.1], ['e','milholata',1], ['e','azeitona',1], ['e','molho',1], ['e','paoforma',1], ['e','batata',0.5], ['e','cremeleite',1], ['e','pote',15]] }
+];
+const ajustes = () => extra.config.find(c => c.id === 'sugprecos')?.valores || {};
+const ajuste = (chave, padrao) => ajustes()[chave] ?? padrao;
+function mudarSug(chave, v) {
+  document.activeElement.blur();
+  const valores = { ...ajustes() };
+  if (String(v).trim()) valores[chave] = parsePreco(v); else delete valores[chave];
+  gravar('config', { id: 'sugprecos', valores });
+}
+// parte de cada venda que vai para os gastos invisíveis, pelas vendas dos últimos 28 dias
+function pesoInvisivel() {
+  const desde = Date.now() - 28 * 864e5;
+  const venda = state.orders.filter(o => o.criado >= desde)
+    .reduce((t, o) => t + o.itens.filter(i => !ehDivida(i.nome)).reduce((v, i) => v + i.qtd * i.preco, 0), 0);
+  const dias = Math.min(28, Math.max(7, (Date.now() - Math.min(Date.now(), ...state.orders.map(o => o.criado))) / 864e5));
+  return venda ? Math.min(0.2, totalInvisivel() / (venda / dias * 30)) : 0.05;
+}
+// margem que ele já tem nos produtos do cardápio com custo conhecido
+function margemAtual() {
+  const m = state.menu.map(p => {
+    const n = necessidade([{ itens: [{ nome: p.nome, qtd: 1, preco: p.preco }] }], false);
+    return n.semReceita.size || !n.vendaComReceita ? null : 1 - n.custo / p.preco;
+  }).filter(x => x !== null && x > 0);
+  return m.length ? m.reduce((a, b) => a + b, 0) / m.length : 0.55;
+}
+function contaSugestao(r, peso, margem) {
+  const extraPreco = k => ajuste(k, PRECOS_EXTRA.find(x => x[0] === k)[2]);
+  let total = r.ing.reduce((t, [de, k, q]) => t + q * (de === 'i' ? (achar('ins_' + k)?.preco || 0) : extraPreco(k)), 0);
+  if (r.forno) total += extraPreco('forno');
+  if (r.frito) total += r.rende * 0.02 * (achar('ins_oleo')?.preco || 0) + r.rende / 10 * porBandeja('fritura');
+  const direto = total * PERDA / r.rende;
+  // preço sugerido para repetir a sua margem (no máximo 55%), arredondado para cima em 50 centavos
+  const sugerido = Math.ceil(direto / (1 - Math.min(0.55, margem) - peso) * 2) / 2;
+  const preco = ajuste('venda_' + r.id, sugerido);
+  const custo = direto + preco * peso;
+  const lucro = preco - custo;
+  return { custo, preco, lucro, margemLucro: preco ? lucro / preco : 0, sobreCusto: custo ? lucro / custo : 0 };
+}
+function cartaoSugestao(r, peso, margem, aberto) {
+  const c = contaSugestao(r, peso, margem), pct = v => Math.round(v * 100) + '%';
+  return `<details class="card rec" id="rec_${r.id}" ${aberto ? 'open' : ''}><summary>${r.nome} · <b class="${c.lucro < 0 ? 'neg' : 'ok'}">${pct(c.margemLucro)}</b></summary>
+    <div class="lanc"><span>Custo por unidade</span><b>${fmt(c.custo)}</b></div>
+    <div class="lanc"><span>Preço de venda</span><input inputmode="decimal" value="${c.preco.toFixed(2).replace('.', ',')}" onchange="mudarSug('venda_${r.id}', this.value)"></div>
+    <div class="lanc"><span>Lucro por unidade</span><b>${fmt(c.lucro)}</b></div>
+    <div class="lanc"><span>Margem de lucro (sobre a venda)</span><b>${pct(c.margemLucro)}</b></div>
+    <div class="lanc"><span>Margem sobre o custo</span><b>${pct(c.sobreCusto)}</b></div>
+    <div class="lanc"><span>Vendendo 1 receita (${r.rende} un)</span><b>${fmt(c.preco * r.rende)}<br><small class="ok">lucro ${fmt(c.lucro * r.rende)}</small></b></div>
+    ${r.aviso ? `<p class="muted">${r.aviso}</p>` : ''}
+    <a href="https://www.receiteria.com.br/receita/${r.url}" target="_blank" rel="noopener">Ver modo de preparo</a></details>`;
+}
+function renderReceitasSugeridas() {
+  const el = document.getElementById('sugReceitas');
+  if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const abertos = new Set([...(el.querySelectorAll?.('details[open]') || [])].map(d => d.id));
+  const peso = pesoInvisivel(), margem = margemAtual();
+  // três destaques por semana, em rodízio
+  const semana = Math.floor((new Date(segunda(dataISO(Date.now())) + 'T12:00') - new Date('2026-12-28T12:00')) / 6048e5);
+  const inicio = ((semana * 3) % SUGESTOES.length + SUGESTOES.length) % SUGESTOES.length;
+  const ordem = SUGESTOES.map((_, k) => SUGESTOES[(inicio + k) % SUGESTOES.length]);
+  const cartoes = l => l.map(r => cartaoSugestao(r, peso, margem, abertos.has('rec_' + r.id))).join('');
+  el.innerHTML = `<h2>Desta semana</h2>${cartoes(ordem.slice(0, 3))}<h2>Outras</h2>${cartoes(ordem.slice(3))}
+    <details class="card" id="precosSug" ${abertos.has('precosSug') ? 'open' : ''}><summary>Preços estimados</summary>
+    <p class="muted">Estimativas. Troque pelo que você paga. Os itens da matéria-prima usam o preço de lá.</p>
+    ${PRECOS_EXTRA.map(([k, nome, v]) => `<div class="lanc"><span>${nome}</span><input style="width:100px" inputmode="decimal" value="${ajuste(k, v).toFixed(2).replace('.', ',')}" onchange="mudarSug('${k}', this.value)"></div>`).join('')}</details>
+    <p class="muted">O custo já inclui perda, energia e gastos invisíveis. Não inclui mão de obra.</p>`;
 }
 
 // ----- sugestões guardadas para mandar ao Claude -----
@@ -795,7 +883,8 @@ const mesclar = (base, salvos) => {
   salvos.forEach(x => m.set(x.id, x));
   return [...m.values()].filter(x => !x.removido);
 };
-const insumos = () => mesclar(INSUMOS, extra.insumo).filter(i => !ANTIGOS.includes(i.id));
+const insumos = () => mesclar(INSUMOS, extra.insumo).filter(i => !ANTIGOS.includes(i.id))
+  .map(i => i.id === 'ins_embalagem' ? { ...i, nome: 'BDJ pastéis (congelados)' } : i);
 const COLHER = { ins_sal: ['ins_salg', 15], ins_acafrao: ['ins_acafraog', 7] };
 const ANTIGOS = ['ins_cheiro', 'ins_sal', 'ins_acafrao'];
 const receitas = () => mesclar(RECEITAS, extra.receita).map(r => ({ ...r, itens: r.itens.filter(i => i.ref !== 'ins_cheiro')
@@ -1566,6 +1655,7 @@ function render() {
   renderABC();
   renderBandejas();
   renderSugestoes();
+  renderReceitasSugeridas();
   document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const lista = state.orders.filter(noFiltro);
