@@ -307,7 +307,8 @@
   <div class="tela" id="tela-estoque" hidden>
   <div class="sub">
     <button class="tab active" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
-    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Ingredientes crus</button>
+    <button class="tab" onclick="abrirTela('desperdicio', document.getElementById('navEstoque'))">Desperdício</button>
   </div>
   <div id="estBody" class="est"></div>
   <details class="card" id="bdjBox">
@@ -319,7 +320,8 @@
   <div class="tela" id="tela-materia" hidden>
   <div class="sub">
     <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
-    <button class="tab active" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Matéria-prima</button>
+    <button class="tab active" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Ingredientes crus</button>
+    <button class="tab" onclick="abrirTela('desperdicio', document.getElementById('navEstoque'))">Desperdício</button>
   </div>
   <div id="mpAbas">
     <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
@@ -327,6 +329,15 @@
     <button class="tab" data-p="receitas" onclick="abrirParte('receitas')">Receitas</button>
   </div>
   <div id="mpBody" class="est"></div>
+  </div>
+
+  <div class="tela" id="tela-desperdicio" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('estoque', document.getElementById('navEstoque'))">Prontos</button>
+    <button class="tab" onclick="abrirTela('materia', document.getElementById('navEstoque'))">Ingredientes crus</button>
+    <button class="tab active" onclick="abrirTela('desperdicio', document.getElementById('navEstoque'))">Desperdício</button>
+  </div>
+  <div id="despBody" class="est"></div>
   </div>
 
   <div class="tela" id="tela-sugestao" hidden>
@@ -1200,13 +1211,46 @@ function perderLote(id) {
   renderEstoque(true);
 }
 let perdasAbertas = false;
+const MOTIVOS = ['Estragou', 'Gosto estranho', 'Salgado demais', 'Vencido', 'Sobra de produção', 'Outro'];
+function telaDesperdicio() {
+  return `<section><h2>Lançar desperdício</h2>
+    <p class="muted">Jogou fora ou não deu para usar? Lance aqui. Isso tira do estoque e entra nas perdas.</p>
+    <datalist id="dlItens">${insumos().map(i => `<option value="${esc(i.nome)}">`).join('')}</datalist>
+    <label>Item<input id="dsNome" list="dlItens" placeholder="Ex.: cheiro-verde, presunto, mussarela"></label>
+    <label>Quantidade<input id="dsQtd" inputmode="decimal" placeholder="Ex.: 1"></label>
+    <label>Unidade<select id="dsUn"><option>g</option><option>kg</option><option>ml</option><option>L</option><option>un</option></select></label>
+    <label>Motivo<select id="dsMotivo">${MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <label>Observação (opcional)<input id="dsObs" placeholder="Ex.: veio com gosto de sabão"></label>
+    <button onclick="lancarDesperdicio()">Lançar desperdício</button>
+  </section>
+  ${telaPerdas()}`;
+}
+function lancarDesperdicio() {
+  const v = id => document.getElementById(id).value.trim();
+  const nome = v('dsNome'), qtd = parsePreco(v('dsQtd')), un = v('dsUn');
+  if (!nome) return alert('Escreva o nome do item.');
+  if (!qtd) return alert('Informe a quantidade.');
+  const motivo = v('dsMotivo'), obs = v('dsObs'), data = dataISO(Date.now());
+  const ins = insumos().find(i => norm(i.nome) === norm(nome) || norm(i.nome).startsWith(norm(nome) + ' '));
+  if (ins) {
+    const base = converter(qtd, un, ins.un);
+    if (!base) return alert(`Confira a unidade: ${ins.nome} é em ${ins.un === 'g' ? 'g ou kg' : ins.un === 'ml' ? 'ml ou L' : 'un'}.`);
+    if (base > emEstoque(ins.id) + 0.001 && !confirm('Tem menos que isso no estoque. Lançar mesmo assim?')) return;
+    gravar('mov', { id: novoId('mov'), ins: ins.id, qtd: -base, valor: 0, perda: true, motivo, obs, data });
+  } else {
+    // item que não está na lista de crus (ex.: cheiro-verde): fica só registrado, sem mexer no estoque
+    gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: 0, perda: true, motivo, obs, nome, quantidade: qtd, un, data });
+  }
+  ['dsNome', 'dsQtd', 'dsObs'].forEach(id => document.getElementById(id).value = '');
+  mostra(document.getElementById('quickMsg'), `Desperdício de ${nome} lançado.`, true);
+}
 function telaPerdas() {
   const todas = extra.mov.filter(x => x.perda).sort((a, b) => b.data.localeCompare(a.data));
   const mes = dataISO(Date.now()).slice(0, 7);
   const valor = todas.filter(x => x.data.startsWith(mes)).reduce((s, x) => s + custoPerda(x), 0);
-  return `<details class="card" id="perdasBox" ${perdasAbertas ? 'open' : ''} ontoggle="perdasAbertas = this.open"><summary>Perdas lançadas</summary>
-    <div class="lanc"><span>Perdas do mês (valor estimado)</span><b>${fmt(valor)}</b></div>
-    ${todas.map(x => `<div class="lanc"><span>${dataBR(x.data)} · ${esc(x.nome || achar(x.ins)?.nome || '?')}<br><small class="muted">${esc(x.motivo || '')} · ${x.ins ? qtdTexto(Math.abs(x.qtd), achar(x.ins)?.un || 'un') : numero(x.quantidade) + ' ' + x.un}</small></span>
+  return `<details class="card" id="perdasBox" ${perdasAbertas ? 'open' : ''} ontoggle="perdasAbertas = this.open"><summary>Desperdícios lançados</summary>
+    <div class="lanc"><span>Desperdício do mês (valor estimado)</span><b>${fmt(valor)}</b></div>
+    ${todas.map(x => `<div class="lanc"><span>${dataBR(x.data)} · ${esc(x.nome || achar(x.ins)?.nome || '?')}<br><small class="muted">${esc(x.motivo || '')}${x.obs ? ' · ' + esc(x.obs) : ''} · ${x.ins ? qtdTexto(Math.abs(x.qtd), achar(x.ins)?.un || 'un') : numero(x.quantidade) + ' ' + x.un}</small></span>
       <button class="small secondary" onclick="apagarGasto('${x.id}')">Apagar</button></div>`).join('') || '<div class="empty">Nenhuma perda lançada.</div>'}
   </details>`;
 }
@@ -1261,6 +1305,7 @@ function renderEstoque(forcar) {
   renderParte(document.getElementById('estBody'), () => telaPrevisao() + telaLotes(), forcar);
   document.querySelectorAll('#mpAbas button').forEach(b => b.classList.toggle('active', b.dataset.p === parte));
   renderParte(document.getElementById('mpBody'), { insumos: telaInsumos, comprar: telaComprar, receitas: telaReceitas }[parte], forcar);
+  renderParte(document.getElementById('despBody'), telaDesperdicio, forcar);
 }
 
 function renderParte(el, tela, forcar) {
@@ -1314,9 +1359,8 @@ function telaInsumos() {
       const ult = vals.filter(v => v >= dataISO(Date.now()))[0] || vals[vals.length - 1];
       return `<div class="lanc"><span>${esc(i.nome)}<br><b class="${q < 0 ? 'neg' : ''}">${qtdTexto(q, i.un)}</b>
         <small class="muted">${i.preco ? fmt(i.preco) + (i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada') : 'sem preço'}${ult && q > 0 ? ' · val. ' + dataBR(ult) : ''}${historicoPreco(i)}</small></span>
-        <button class="small secondary" onclick="contar('${i.id}')">Contar</button><button class="small secondary" onclick="registrarPerda('${i.id}')">Perda</button></div>`;
+        <button class="small secondary" onclick="contar('${i.id}')">Contar</button></div>`;
     }).join('')}</section>
-    ${telaPerdas()}
     ${telaGastos()}`;
 }
 
