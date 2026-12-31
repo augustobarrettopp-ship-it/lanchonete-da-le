@@ -996,11 +996,21 @@ function darBaixa(itens) {
       });
     if (q > 0) faltou.push(q + ' ' + (achar(receita)?.nome || '?'));
   });
+  // fritos: o pastel sai do congelado e o óleo da fritura sai da matéria-prima
+  const oleo = itens.reduce((s, i) => s + (composicao(i.nome) || []).filter(x => x.id === 'ins_oleo')
+    .reduce((t, x) => t + x.qtd * i.qtd, 0), 0);
+  const usaOleo = Math.min(oleo, Math.max(0, emEstoque('ins_oleo')));
+  if (usaOleo > 0) {
+    const mov = { id: novoId('mov'), ins: 'ins_oleo', qtd: -usaOleo, valor: 0, data: hoje };
+    baixas.push({ mov: mov.id });
+    gravar('mov', mov);
+  }
   return { baixas, faltou };
 }
 
 function devolver(baixas) {
   (baixas || []).forEach(b => {
+    if (b.mov) return void col.doc(b.mov).delete().catch(falhou);
     const l = extra.lote.find(x => x.id === b.lote);
     if (l) { l.resta += b.qtd; gravar('lote', l); }
   });
