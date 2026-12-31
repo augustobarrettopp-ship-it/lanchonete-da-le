@@ -380,8 +380,11 @@ const extra = { insumo: [], receita: [], mov: [], lote: [], config: [] };
 const INVISIVEIS = [['gas', 'Gás (botijão)', 124], ['sabao', 'Sabão e detergente', 15], ['bucha', 'Bucha e bombril', 10], ['energia', 'Energia (fritadeira e fornos)', 143]];
 const invisivel = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? INVISIVEIS.find(x => x[0] === id)[2];
 const totalInvisivel = () => INVISIVEIS.reduce((s, [id]) => s + invisivel(id), 0);
+// Custos por bandeja. Energia: fritadeira de 3000 W, 10 min, R$ 1,10 o kWh (estimativa)
+const POR_BANDEJA = [['fritura', 'Energia para fritar 1 bandeja', 0.55], ['insulfilme', 'Insulfilme por bandeja', 0.05]];
+const porBandeja = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? POR_BANDEJA.find(x => x[0] === id)[2];
 function mudarInvisivel(id, v) {
-  const valores = Object.fromEntries(INVISIVEIS.map(([k]) => [k, invisivel(k)]));
+  const valores = Object.fromEntries([...INVISIVEIS.map(([k]) => [k, invisivel(k)]), ...POR_BANDEJA.map(([k]) => [k, porBandeja(k)])]);
   valores[id] = parsePreco(v);
   document.activeElement.blur();
   gravar('config', { id: 'invisiveis', valores });
@@ -393,13 +396,22 @@ function renderCustos() {
   if (el.contains && el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const mes = dataISO(Date.now()).slice(0, 7);
   const n = necessidade(state.orders.filter(o => dataISO(o.criado).startsWith(mes)), false);
-  const sobra = n.vendaComReceita - n.custo - totalInvisivel();
+  const gastos = totalInvisivel() - Math.min(n.energia, invisivel('energia'));
+  const sobra = n.vendaComReceita - n.custo - gastos;
+  const fritos = state.menu.filter(m => (composicao(m.nome) || []).some(x => x.id === 'ins_oleo')).map(m => {
+    const c = necessidade([{ itens: [{ nome: m.nome, qtd: 1, preco: m.preco }] }], false);
+    return `<div class="lanc"><span>${esc(m.nome)}</span><b>${c.semReceita.size ? 'falta dado' : fmt(c.custo)}</b></div>`;
+  }).join('');
   el.innerHTML = `<h2>Resultado do mês</h2>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
-    <div class="lanc"><span>Ingredientes e embalagem</span><b>− ${fmt(n.custo)}</b></div>
-    <div class="lanc"><span>Gastos invisíveis</span><b>− ${fmt(totalInvisivel())}</b></div>
+    <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>− ${fmt(n.custo)}</b></div>
+    <div class="lanc"><span>Gastos invisíveis</span><b>− ${fmt(gastos)}</b></div>
     <div class="lanc"><span><b>Mão de obra da produção</b></span><b class="${sobra < 0 ? 'neg' : 'ok'}">${fmt(sobra)}</b></div>
     ${n.semReceita.size ? `<p class="msg err">Conta incompleta. Fora do cálculo: ${esc([...n.semReceita].join(', '))}</p>` : ''}
+    ${fritos ? `<h2>Custo de 1 bandeja frita</h2>${fritos}` : ''}
+    <details><summary>Ajustar custos por bandeja</summary>
+    ${POR_BANDEJA.map(([id, nome]) => `<div class="lanc"><span>${nome}</span><input style="width:110px" inputmode="decimal" value="${porBandeja(id).toFixed(2).replace('.', ',')}" onchange="mudarInvisivel('${id}', this.value)"></div>`).join('')}
+    </details>
     <details><summary>Ajustar gastos invisíveis (por mês)</summary>
     ${INVISIVEIS.map(([id, nome]) => `<div class="lanc"><span>${nome}</span><input style="width:110px" inputmode="decimal" value="${invisivel(id).toFixed(2).replace('.', ',')}" onchange="mudarInvisivel('${id}', this.value)"></div>`).join('')}
     </details>`;
@@ -479,7 +491,7 @@ const ehDivida = nome => norm(nome) === 'divida';
 // Matéria-prima necessária para uma lista de pedidos
 function necessidade(pedidos, usaLotes) {
   const total = new Map(), semReceita = new Set(), sobras = usaLotes ? new Map() : null;
-  let custo = 0, vendaComReceita = 0;
+  let custo = 0, vendaComReceita = 0, energia = 0;
   pedidos.forEach(o => o.itens.forEach(i => {
     if (ehDivida(i.nome)) return;
     const partes = composicao(i.nome);
@@ -491,10 +503,15 @@ function necessidade(pedidos, usaLotes) {
     parcial.forEach((q, id) => total.set(id, (total.get(id) || 0) + q));
     if (!faltou.size) {
       vendaComReceita += i.qtd * i.preco;
+      const unidades = partes.filter(x => x.id.startsWith('rec_ris')).reduce((s, x) => s + x.qtd, 0);
+      const bandejas = unidades / 10 * i.qtd;
+      const frita = partes.some(x => x.id === 'ins_oleo') ? bandejas * porBandeja('fritura') : 0;
+      energia += frita;
+      custo += frita + bandejas * porBandeja('insulfilme');
       parcial.forEach((q, id) => { const x = achar(id); if (x) custo += q / fator(x.un) * x.preco; });
     }
   }));
-  return { total, semReceita, custo, vendaComReceita };
+  return { total, semReceita, custo, vendaComReceita, energia };
 }
 
 // ----- ações -----
@@ -1067,14 +1084,15 @@ function renderSemana() {
     <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div></div>`;
 
   const n = necessidade(pedidos, false);
+  const gastos = Math.max(0, totalInvisivel() * 7 / 30 - n.energia);
   const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
   const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
   document.getElementById('semLucro').innerHTML = `
-    <p class="muted">Inclui 1% de perda e gastos invisíveis estimados. Não inclui insulfilme.</p>
+    <p class="muted">Inclui 1% de perda, energia da fritura, insulfilme e gastos invisíveis (estimativas).</p>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
-    <div class="lanc"><span>Custo estimado dos ingredientes</span><b>${fmt(n.custo)}</b></div>
-    <div class="lanc"><span>Gastos invisíveis (semana)</span><b>${fmt(totalInvisivel() * 7 / 30)}</b></div>
-    <div class="lanc"><span>Lucro estimado (mão de obra)</span><b class="${n.vendaComReceita - n.custo - totalInvisivel() * 7 / 30 < 0 ? 'neg' : 'ok'}">${fmt(n.vendaComReceita - n.custo - totalInvisivel() * 7 / 30)}</b></div>
+    <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>${fmt(n.custo)}</b></div>
+    <div class="lanc"><span>Gastos invisíveis (semana)</span><b>${fmt(gastos)}</b></div>
+    <div class="lanc"><span>Lucro estimado (mão de obra)</span><b class="${n.vendaComReceita - n.custo - gastos < 0 ? 'neg' : 'ok'}">${fmt(n.vendaComReceita - n.custo - gastos)}</b></div>
     <div class="lanc"><span>Compras lançadas na semana</span><b>${fmt(compras)}</b></div>
     ${n.semReceita.size ? `<p class="muted">Fora do cálculo, sem receita: ${esc([...n.semReceita].join(', '))}</p>` : ''}
     ${semPreco.length ? `<p class="msg err">Lucro ainda incompleto. Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}`;
