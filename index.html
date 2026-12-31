@@ -130,9 +130,9 @@
   header #status { width: auto; }
   .tabs { flex-wrap: nowrap; }
   .tabs .tab { flex: 1; padding-left: 2px; padding-right: 2px; font-size: 13px; }
-  .nav { grid-template-columns: repeat(5, 1fr); gap: 2px; }
+  .nav { grid-template-columns: repeat(4, 1fr); gap: 2px; }
   .nav .tab { padding-left: 0; padding-right: 0; font-size: 13px; }
-  #sugReceitas { display: flex; flex-direction: column; gap: 10px; }
+  #sugReceitas:not([hidden]), #sugEnrol:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
   .rec summary { font-size: 17px; }
   .rec a { display: block; text-align: center; padding: 10px; margin-top: 10px; border-radius: 10px; background: #f5eddc; color: #4a2c1a; }
   .rec input { width: 110px; }
@@ -184,8 +184,7 @@
     <button class="tab active" onclick="abrirTela('pedidos', this)">Pedidos</button>
     <button class="tab" id="navDinheiro" onclick="abrirTela('semana', this)">Dinheiro</button>
     <button class="tab" id="navEstoque" onclick="abrirTela('estoque', this)">Estoque</button>
-    <button class="tab" onclick="abrirTela('cardapio', this)">Cardápio</button>
-    <button class="tab" onclick="abrirTela('sugestao', this)">Sugestão</button>
+    <button class="tab" id="navCardapio" onclick="abrirTela('cardapio', this)">Cardápio</button>
   </nav>
 
   <div class="tela" id="tela-pedidos">
@@ -310,8 +309,17 @@
   </div>
 
   <div class="tela" id="tela-sugestao" hidden>
+  <div class="sub">
+    <button class="tab" onclick="abrirTela('cardapio', document.getElementById('navCardapio'))">Preços</button>
+    <button class="tab active" onclick="abrirTela('sugestao', document.getElementById('navCardapio'))">Sugestão</button>
+  </div>
   <p class="muted">Gosto da região (Mato Grosso do Sul): influência paraguaia e árabe.</p>
-  <div id="sugReceitas"></div>
+  <div class="sub">
+    <button class="tab active" id="btEnrol" onclick="subSug('enrol')">Enroladinho</button>
+    <button class="tab" id="btOutras" onclick="subSug('outras')">Outras</button>
+  </div>
+  <div id="sugEnrol"></div>
+  <div id="sugReceitas" hidden></div>
   <details class="card">
     <summary>Ideias para o app</summary>
     <textarea id="sugTexto" placeholder="Escreva o que quer mudar"></textarea>
@@ -321,6 +329,10 @@
   </div>
 
   <div class="tela" id="tela-cardapio" hidden>
+  <div class="sub">
+    <button class="tab active" onclick="abrirTela('cardapio', document.getElementById('navCardapio'))">Preços</button>
+    <button class="tab" onclick="abrirTela('sugestao', document.getElementById('navCardapio'))">Sugestão</button>
+  </div>
   <section>
     <h2>Cardápio e preços</h2>
     <table id="menuTable"></table>
@@ -753,15 +765,13 @@ function mudarBandeja(id, campo, v) {
 const PRECOS_EXTRA = [['leite', 'Leite (litro)', 5.5], ['ovo', 'Ovo (unidade)', 0.8], ['fermento', 'Fermento seco 10 g', 1.5], ['acucar', 'Açúcar (kg)', 5], ['requeijao', 'Requeijão 200 g', 8], ['polvilho', 'Polvilho doce (kg)', 12], ['meiacura', 'Queijo meia cura (kg)', 55], ['trigoquibe', 'Trigo para quibe (kg)', 14], ['milholata', 'Milho em lata', 4.5], ['cremeleite', 'Creme de leite 200 g', 4], ['molho', 'Molho de tomate 180 g', 2.5], ['paoforma', 'Pão de forma (pacote)', 9], ['batata', 'Batata (kg)', 7], ['cenoura', 'Cenoura (kg)', 6], ['azeitona', 'Azeitona 50 g', 4], ['pote', 'Pote com tampa 300 ml', 0.9], ['forno', 'Energia do forno por fornada', 1.5]];
 // ing: ['i', insumo do app, quantidade em kg/L] ou ['e', preço estimado, quantidade]
 const SUGESTOES = [
-  { id: 'enrolado', nome: 'Enroladinho de presunto e queijo', rende: 15, forno: true, url: 'enroladinho-de-presunto-e-queijo/',
-    ing: [['e','fermento',1], ['e','leite',0.24], ['e','ovo',3], ['e','acucar',0.05], ['i','oleo',0.06], ['i','farinha',0.5], ['i','mussarela',0.3], ['i','presunto',0.3], ['e','requeijao',1]] },
-  { id: 'esfiha', nome: 'Esfiha de carne', rende: 25, forno: true, url: 'esfiha-de-carne-fechada',
+  { id: 'esfiha', preparo: 'Faça a massa, deixe crescer e divida em bolinhas de 60 g. Refogue a carne com cebola e tomate, deixe esfriar, recheie, feche e asse até dourar.', nome: 'Esfiha de carne', rende: 25, forno: true,
     ing: [['e','leite',0.25], ['i','margarina',0.045], ['e','fermento',1], ['i','oleo',0.045], ['e','acucar',0.025], ['e','ovo',4], ['i','farinha',0.5], ['i','carne',0.4], ['i','cebola',0.1], ['i','tomate',0.1]] },
-  { id: 'chipa', nome: 'Chipa de queijo', rende: 21, forno: true, url: 'chipa-de-queijo/',
+  { id: 'chipa', preparo: 'Misture o polvilho e o sal, junte os queijos ralados, os ovos, o leite e o óleo até dar ponto. Modele e asse a 200 °C até dourar.', nome: 'Chipa de queijo', rende: 21, forno: true,
     ing: [['e','polvilho',0.5], ['e','meiacura',0.25], ['i','mussarela',0.25], ['e','ovo',4], ['e','leite',0.3], ['i','oleo',0.08]] },
-  { id: 'quibe', nome: 'Quibe frito', rende: 17, frito: true, url: 'quibe/',
+  { id: 'quibe', preparo: 'Hidrate o trigo, esprema bem e misture com a carne, a cebola, o alho e os temperos. Modele e frite em óleo quente.', nome: 'Quibe frito', rende: 17, frito: true,
     ing: [['i','carne',0.45], ['e','trigoquibe',0.25], ['i','cebola',0.08], ['i','alho',0.005]] },
-  { id: 'pote', nome: 'Torta de frango no pote', rende: 15, url: 'torta-salgada-no-pote/', aviso: 'Precisa de geladeira.',
+  { id: 'pote', preparo: 'Refogue o frango com os temperos e legumes. Faça um creme com a batata e o creme de leite. Monte nos potes em camadas com o pão e leve à geladeira por 3 horas.', nome: 'Torta de frango no pote', rende: 15, aviso: 'Precisa de geladeira.',
     ing: [['i','frango',0.5], ['i','cebola',0.15], ['i','alho',0.015], ['e','cenoura',0.1], ['e','milholata',1], ['e','azeitona',1], ['e','molho',1], ['e','paoforma',1], ['e','batata',0.5], ['e','cremeleite',1], ['e','pote',15]] }
 ];
 const ajustes = () => extra.config.find(c => c.id === 'sugprecos')?.valores || {};
@@ -811,7 +821,7 @@ function cartaoSugestao(r, peso, margem, aberto) {
     <div class="lanc"><span>Margem sobre o custo</span><b>${pct(c.sobreCusto)}</b></div>
     <div class="lanc"><span>Vendendo 1 receita (${r.rende} un)</span><b>${fmt(c.preco * r.rende)}<br><small class="ok">lucro ${fmt(c.lucro * r.rende)}</small></b></div>
     ${r.aviso ? `<p class="muted">${r.aviso}</p>` : ''}
-    <a href="https://www.receiteria.com.br/receita/${r.url}" target="_blank" rel="noopener">Ver modo de preparo</a></details>`;
+    <p><b>Preparo:</b> ${r.preparo}</p></details>`;
 }
 function renderReceitasSugeridas() {
   const el = document.getElementById('sugReceitas');
@@ -828,6 +838,70 @@ function renderReceitasSugeridas() {
     <p class="muted">Estimativas. Troque pelo que você paga. Os itens da matéria-prima usam o preço de lá.</p>
     ${PRECOS_EXTRA.map(([k, nome, v]) => `<div class="lanc"><span>${nome}</span><input style="width:100px" inputmode="decimal" value="${ajuste(k, v).toFixed(2).replace('.', ',')}" onchange="mudarSug('${k}', this.value)"></div>`).join('')}</details>
     <p class="muted">O custo já inclui perda, energia e gastos invisíveis. Não inclui mão de obra.</p>`;
+}
+
+// ----- enroladinho: só simulação, não altera pedidos, estoque nem contas -----
+const MASSA_ENROL = [['e','fermento',1], ['e','leite',0.24], ['e','ovo',3], ['e','acucar',0.05], ['i','oleo',0.06], ['i','farinha',0.5]];
+const ENROLADINHOS = [
+  { id: 'en_trad', nome: 'Presunto, queijo e requeijão', txt: '300 g de mussarela, 300 g de presunto e 200 g de requeijão', ing: [['i','mussarela',0.3], ['i','presunto',0.3], ['e','requeijao',1]] },
+  { id: 'en_simples', nome: 'Presunto e queijo (mais barato)', txt: '250 g de mussarela e 250 g de presunto', ing: [['i','mussarela',0.25], ['i','presunto',0.25]] },
+  { id: 'en_pizza', nome: 'Sabor pizza', txt: '250 g de mussarela, 200 g de presunto, 200 g de tomate picado sem semente e orégano', ing: [['i','mussarela',0.25], ['i','presunto',0.2], ['i','tomate',0.2]] },
+  { id: 'en_frango', nome: 'Frango com queijo', txt: '300 g de frango cozido e desfiado, 150 g de mussarela, 100 g de cebola e 100 g de tomate', ing: [['i','frango',0.3], ['i','mussarela',0.15], ['i','cebola',0.1], ['i','tomate',0.1]] }
+];
+// quantidade a comprar para 1 receita
+const NOMES_COMPRA = { fermento: ['Fermento seco', q => q + ' envelope'], leite: ['Leite', q => q * 1000 + ' ml'], ovo: ['Ovos', q => q + ' un'], acucar: ['Açúcar', q => q * 1000 + ' g'],
+  oleo: ['Óleo', q => q * 1000 + ' ml'], farinha: ['Farinha de trigo', q => q * 1000 + ' g'], mussarela: ['Mussarela', q => q * 1000 + ' g'], presunto: ['Presunto', q => q * 1000 + ' g'],
+  requeijao: ['Requeijão', q => q * 200 + ' g'], tomate: ['Tomate', q => q * 1000 + ' g'], frango: ['Frango', q => q * 1000 + ' g'], cebola: ['Cebola', q => q * 1000 + ' g'] };
+const listaCompra = ing => ing.map(([, k, q]) => `<div class="lanc"><span>${NOMES_COMPRA[k][0]}</span><b>${NOMES_COMPRA[k][1](q)}</b></div>`).join('');
+const PREPARO_ENROL = ['Misture o leite morno, o açúcar e o fermento.', 'Junte 2 ovos, o óleo e 1 colher de sopa de sal.', 'Acrescente a farinha (cerca de 500 g) aos poucos e sove até ficar lisa.', 'Deixe coberta até dobrar de tamanho, mais ou menos 1 hora.', 'Divida em 15 partes, abra, recheie e enrole, fechando bem as pontas.', 'Pincele 1 ovo batido e asse a 200 °C por uns 25 minutos, até dourar.'];
+const dec = v => v.toFixed(2).replace('.', ',');
+const pct = v => Math.round(v * 100) + '%';
+function subSug(qual) {
+  document.getElementById('sugEnrol').hidden = qual !== 'enrol';
+  document.getElementById('sugReceitas').hidden = qual !== 'outras';
+  document.getElementById('btEnrol').classList.toggle('active', qual === 'enrol');
+  document.getElementById('btOutras').classList.toggle('active', qual === 'outras');
+}
+// lucro de uma venda: em reais, sobre o custo e sobre o preço
+function contaPreco(custo, preco) {
+  const lucro = preco - custo;
+  return { lucro, sobreCusto: custo > 0 ? lucro / custo : 0, sobreVenda: preco > 0 ? lucro / preco : 0 };
+}
+function simular() {
+  const custo = parsePreco(document.getElementById('simCusto').value) || 0;
+  const preco = parsePreco(document.getElementById('simPreco').value) || 0;
+  const c = contaPreco(custo, preco);
+  document.getElementById('simResultado').innerHTML = custo > 0 && preco > 0
+    ? `<div class="resumo"><b class="${c.lucro < 0 ? 'neg' : 'ok'}">${fmt(c.lucro)}</b><div>${c.lucro < 0 ? 'prejuízo' : 'lucro'} por unidade</div></div>
+       <div class="lanc"><span>Em cima do custo</span><b>${pct(c.sobreCusto)}</b></div>
+       <div class="lanc"><span>Do preço de venda</span><b>${pct(c.sobreVenda)}</b></div>` : '';
+}
+function renderEnroladinho() {
+  const el = document.getElementById('sugEnrol');
+  if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const abertos = new Set([...(el.querySelectorAll?.('details[open]') || [])].map(d => d.id));
+  const antes = [document.getElementById('simCusto')?.value, document.getElementById('simPreco')?.value];
+  const peso = pesoInvisivel();
+  const contas = ENROLADINHOS.map(r => ({ ...r, ...contaSugestao({ id: r.id, rende: 15, forno: true, ing: [...MASSA_ENROL, ...r.ing] }, peso, margemAtual()) }));
+  el.innerHTML = `<section><h2>Simular preço</h2>
+      <p class="muted">Só para você testar. Não muda nenhuma outra conta.</p>
+      <div class="lanc"><span>Meu custo (1 un)</span><input id="simCusto" style="width:110px" inputmode="decimal" value="${antes[0] || dec(contas[0].custo)}" oninput="simular()"></div>
+      <div class="lanc"><span>Vou vender por</span><input id="simPreco" style="width:110px" inputmode="decimal" value="${antes[1] || dec(contas[0].preco)}" oninput="simular()"></div>
+      <div id="simResultado"></div></section>
+    <h2>Receitas (rendem 15)</h2>
+    ${contas.map(r => {
+      // preços para comparar, de 20% em cima do custo até o dobro
+      const opcoes = [...new Set([1.2, 1.5, 1.8, 2].map(m => Math.ceil(r.custo * m * 2) / 2))];
+      return `<details class="card rec" id="${r.id}" ${abertos.has(r.id) ? 'open' : ''}><summary>${r.nome}</summary>
+        <div class="lanc"><span>Custo por unidade</span><b>${fmt(r.custo)}</b></div>
+        ${opcoes.map(p => { const c = contaPreco(r.custo, p); return `<div class="lanc"><span>Vender a ${fmt(p)}<br><small class="muted">receita toda: lucro ${fmt(c.lucro * 15)}</small></span><b class="ok">${fmt(c.lucro)}<br><small>${pct(c.sobreCusto)} em cima do custo</small></b></div>`; }).join('')}
+        <p><b>Recheio:</b> ${r.txt}.</p>
+        <p><b>O que comprar (1 receita)</b></p>${listaCompra([...MASSA_ENROL, ...r.ing])}</details>`;
+    }).join('')}
+    <details class="card rec" id="preparoEnrol" ${abertos.has('preparoEnrol') ? 'open' : ''}><summary>Modo de preparo</summary>
+      <p><b>Massa:</b> 10 g de fermento seco, 240 ml de leite morno, 3 ovos (1 para pincelar), 50 g de açúcar, 60 ml de óleo, sal e farinha.</p>
+      <ol>${PREPARO_ENROL.map(t => `<li>${t}</li>`).join('')}</ol></details>`;
+  simular();
 }
 
 // ----- sugestões guardadas para mandar ao Claude -----
@@ -1656,6 +1730,7 @@ function render() {
   renderBandejas();
   renderSugestoes();
   renderReceitasSugeridas();
+  renderEnroladinho();
   document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const lista = state.orders.filter(noFiltro);
