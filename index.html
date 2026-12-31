@@ -268,6 +268,10 @@
     </div>
     <div id="semResumo"></div>
   </section>
+  <details class="card">
+    <summary>Prazos de pagamento</summary>
+    <div id="semPrazos"></div>
+  </details>
   <section>
     <h2>Lucro da semana</h2>
     <div id="semLucro"></div>
@@ -1550,6 +1554,53 @@ function mudarSemana(d) {
   renderSemana();
 }
 
+// ----- prazos: pedido -> entrega -> pagamento (em dias corridos) -----
+// Pedido antigo sem data de entrega ou pagamento fica de fora da média.
+function prazosDo(o) {
+  const base = o.criado;
+  return {
+    entrega: o.entregueEm ? Math.max(0, diasEntre(dataISO(base), dataISO(o.entregueEm))) : null,
+    pagamento: o.status === 'pago' && o.pagoEm ? Math.max(0, diasEntre(dataISO(o.entregueEm || base), dataISO(o.pagoEm))) : null,
+    total: o.status === 'pago' && o.pagoEm ? Math.max(0, diasEntre(dataISO(base), dataISO(o.pagoEm))) : null
+  };
+}
+const media = l => l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 10) / 10 : null;
+const txtDias = n => n === null ? 'sem dados' : n === 1 ? '1 dia' : n + ' dias';
+// média de tudo que já foi pago e entregue (usa para prever quando o cliente paga)
+function previsaoPagamento() {
+  const todos = state.orders.map(prazosDo);
+  return { pagamento: media(todos.map(p => p.pagamento).filter(x => x !== null)) };
+}
+function prazosTexto(o) {
+  const p = prazosDo(o), linhas = [`Pediu ${dataBR(dataISO(o.criado))}`];
+  if (o.entregueEm) linhas.push(`entregue ${dataBR(dataISO(o.entregueEm))} (${txtDias(p.entrega)} depois)`);
+  else linhas.push('ainda não entregue');
+  if (o.status === 'pago' && o.pagoEm) linhas.push(`pago ${dataBR(dataISO(o.pagoEm))} (${txtDias(p.pagamento)} depois da entrega)`);
+  else if (o.entregueEm) {
+    const prev = previsaoPagamento().pagamento;
+    const base = dataISO(o.entregueEm);
+    linhas.push(prev === null ? 'ainda não pago' : `ainda não pago · prevista para ~${dataBR(somaDias(base, Math.round(prev)))}`);
+  }
+  return linhas.join(' · ');
+}
+// bloco da semana: quanto demorou e o que deve vir
+function telaPrazos(pedidos) {
+  const todos = pedidos.map(prazosDo);
+  const ent = media(todos.map(p => p.entrega).filter(x => x !== null));
+  const pag = media(todos.map(p => p.pagamento).filter(x => x !== null));
+  const tot = media(todos.map(p => p.total).filter(x => x !== null));
+  const entregues = pedidos.filter(o => o.entregueEm).length, pagos = pedidos.filter(o => o.status === 'pago').length;
+  const aberto = pedidos.filter(o => o.status !== 'pago' && o.entregueEm);
+  const prev = previsaoPagamento().pagamento;
+  return `<div class="resumo"><b>Prazos da semana</b></div>
+    <div class="lanc"><span>Pedido até a entrega (média)</span><b>${txtDias(ent)}</b></div>
+    <div class="lanc"><span>Entrega até o pagamento (média)</span><b>${txtDias(pag)}</b></div>
+    <div class="lanc"><span>Pedido até o pagamento (média)</span><b>${txtDias(tot)}</b></div>
+    <p class="muted">${entregues} entregue(s) e ${pagos} pago(s) de ${pedidos.length} pedido(s). Pedidos da semana, mesmo se pagos depois.</p>
+    ${aberto.length ? `<p><b>Entregues e ainda não pagos</b></p>${aberto.map(o => `<div class="lanc"><span>${esc(o.nome)}<br><small class="muted">${prazosTexto(o)}</small></span><b>${fmt(totalPedido(o))}</b></div>`).join('')}` : ''}
+    ${prev === null ? '' : `<p class="muted">Previsão usa a média de ${txtDias(prev)} entre entrega e pagamento.</p>`}`;
+}
+
 function renderSemana() {
   const ini = new Date();
   ini.setHours(0, 0, 0, 0);
@@ -1566,6 +1617,8 @@ function renderSemana() {
   document.getElementById('semResumo').innerHTML = `
     <div class="resumo"><b>${fmt(soma(pedidos))}</b>
     <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div></div>`;
+
+  document.getElementById('semPrazos').innerHTML = telaPrazos(pedidos);
 
   const n = necessidade(pedidos, false);
   const gastos = Math.max(0, totalInvisivel() * 7 / 30 - n.energia);
@@ -1738,7 +1791,8 @@ function renderContas() {
         <summary>Ver o que pagou e o que falta</summary>
         ${l.map(o => `<div class="lanc">
           <span>${o.itens.map(i => i.qtd + ' ' + esc(i.nome)).join(', ')}<br><b>${fmt(totalPedido(o))}</b>
-            <span class="badge ${o.status === 'pago' ? 'paid' : ''}">${o.status === 'pago' ? 'Pago' : 'Não pago'}</span></span>
+            <span class="badge ${o.status === 'pago' ? 'paid' : ''}">${o.status === 'pago' ? 'Pago' : 'Não pago'}</span><br>
+            <small class="muted">${prazosTexto(o)}</small></span>
           <button class="small secondary" onclick="togglePago('${o.id}')">${o.status === 'pago' ? 'Desfazer' : 'Pagou'}</button>
         </div>`).join('')}
       </details>
