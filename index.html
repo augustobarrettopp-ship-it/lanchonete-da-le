@@ -308,7 +308,6 @@
     <button class="tab active" data-p="insumos" onclick="abrirParte('insumos')">Quanto tem</button>
     <button class="tab" data-p="comprar" onclick="abrirParte('comprar')">O que comprar</button>
     <button class="tab" data-p="receitas" onclick="abrirParte('receitas')">Receitas</button>
-    <button class="tab" data-p="gastos" onclick="abrirParte('gastos')">Gastos e notas</button>
   </div>
   <div id="mpBody" class="est"></div>
   </div>
@@ -447,6 +446,7 @@ function ouvir() {
       gravarMenu();
     }
     status(snap.metadata.fromCache || snap.metadata.hasPendingWrites ? '🟡 Aguardando internet...' : '🟢 Sincronizado');
+    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) importarNotas();
     // não redesenha o cardápio enquanto alguém digita um preço
     render();
   }, falhou);
@@ -1039,44 +1039,57 @@ function lancarCompra(ins, qtd, valor, validade) {
   if (valor > 0 && qtd > 0) gravar('insumo', { ...ins, preco: valor / (qtd / fator(ins.un)) });
 }
 
-function salvarCompra() {
-  const v = id => document.getElementById(id).value.trim();
-  const ins = insumos().find(x => x.id === v('cpIns'));
-  const qtd = converter(parsePreco(v('cpQtd')), v('cpUn'), ins.un);
-  if (!qtd) return alert('Confira a quantidade e a unidade (' + ins.nome + ' é em ' + (ins.un === 'g' ? 'kg ou g' : ins.un) + ').');
-  document.activeElement.blur();
-  lancarCompra(ins, qtd, parsePreco(v('cpValor')), v('cpVal'));
-  renderEstoque(true);
-}
-
-// Nota fiscal: uma linha por item -> nome; quantidade; valor total; validade
-function importarNota() {
-  const erros = [], ok = [], novos = [];
-  document.getElementById('nota').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(linha => {
-    const [nome, q, valor, val] = linha.split(';').map(x => (x || '').trim());
-    const m = (q || '').match(/^([\d.,]+)\s*([a-zA-Z]*)$/);
-    if (!nome || !m) return erros.push(linha);
-    let ins = insumos().concat(novos).find(i => norm(i.nome) === norm(nome) || norm(i.nome).startsWith(norm(nome) + ' '));
-    const u = norm(m[2]);
-    if (!ins) {
-      ins = { id: novoId('ins'), nome, un: ['kg', 'g'].includes(u) ? 'g' : ['l', 'ml'].includes(u) ? 'ml' : 'un', preco: 0 };
-      novos.push(ins);
+// ===== NOTAS LANÇADAS PELO CHAT (arquivo notas.json) =====
+// Cada nota entra uma única vez. "cancelada": true tira do estoque e dos gastos.
+let notasLidas = false;
+async function importarNotas() {
+  if (notasLidas) return;
+  notasLidas = true;
+  try {
+    const resposta = await fetch('notas.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!resposta.ok) return;
+    const notas = await resposta.json();
+    const feitas = new Set(extra.config.find(c => c.id === 'notas')?.lista || []);
+    const lote = db.batch(), novos = new Map(), precos = new Map(), erros = [];
+    let mudou = false;
+    [...notas].sort((a, b) => a.data.localeCompare(b.data)).forEach(n => {
+      if (n.cancelada) {
+        extra.mov.filter(m => m.nota === n.id).forEach(m => { lote.delete(col.doc(m.id)); mudou = true; });
+        return;
+      }
+      if (feitas.has(n.id)) return;
+      const linhas = [];
+      for (const item of n.itens || []) {
+        const m = String(item.qtd).trim().match(/^([\d.,]+)\s*([a-zA-Z]*)$/);
+        const achado = insumos().concat([...novos.values()]).find(i => norm(i.nome) === norm(item.nome) || norm(i.nome).startsWith(norm(item.nome) + ' '));
+        const u = norm(m?.[2] || '');
+        const ins = achado || { id: 'ins_nota_' + norm(item.nome).replace(/[^a-z0-9]+/g, '-'), nome: item.nome, un: ['kg', 'g'].includes(u) ? 'g' : ['l', 'ml'].includes(u) ? 'ml' : 'un', preco: 0 };
+        const qtd = m ? converter(parsePreco(m[1]), m[2], ins.un) : null;
+        if (!qtd) return void erros.push(n.id + ': ' + item.nome);
+        if (!achado) novos.set(ins.id, ins);
+        linhas.push({ ins, qtd, valor: +item.valor || 0, validade: item.validade || '' });
+      }
+      // hora fixa por nota: a planilha usa para juntar os itens da mesma nota
+      const hora = Date.parse(n.data + 'T12:00') + [...n.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 4e7, 0);
+      const mov = (k, x) => lote.set(col.doc('mov_' + hora + '_' + k + '_' + n.id), { id: 'mov_' + hora + '_' + k + '_' + n.id, tipo: 'mov', nota: n.id, data: n.data, ...x });
+      linhas.forEach((l, k) => {
+        mov(k, { ins: l.ins.id, qtd: l.qtd, valor: l.valor, validade: l.validade });
+        if (l.valor > 0) precos.set(l.ins.id, { ...l.ins, preco: l.valor / (l.qtd / fator(l.ins.un)) });
+      });
+      const outros = (+n.total || 0) - linhas.reduce((t, l) => t + l.valor, 0);
+      if (outros > 0.005) mov(linhas.length, { ins: '', qtd: 0, valor: outros });
+      feitas.add(n.id);
+      mudou = true;
+    });
+    new Map([...novos, ...precos]).forEach((i, id) => lote.set(col.doc(id), { ...i, tipo: 'insumo' }));
+    if (mudou) {
+      lote.set(col.doc('notas'), { id: 'notas', tipo: 'config', lista: [...feitas] });
+      await lote.commit();
     }
-    const qtd = converter(parsePreco(m[1]), m[2], ins.un);
-    const iso = (val || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    if (!qtd || (val && !iso)) return erros.push(linha);
-    ok.push([ins, qtd, parsePreco(valor || '0'), iso ? `${iso[3]}-${iso[2]}-${iso[1]}` : '']);
-  });
-  const total = parsePreco(document.getElementById('notaTotal').value);
-  const outros = total - ok.reduce((s, a) => s + a[2], 0);
-  if (total && outros < -0.005) erros.push('A soma dos itens passa do total da nota.');
-  if (erros.length || (!ok.length && !total)) return mostra(document.getElementById('notaMsg'), 'Nada foi lançado. Confira:\n' + (erros.join('\n') || 'nenhuma linha'), false);
-  novos.forEach(i => gravar('insumo', i));
-  ok.forEach(a => lancarCompra(...a));
-  if (outros > 0.005) gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: outros, data: dataISO(Date.now()) });
-  document.getElementById('nota').value = '';
-  document.getElementById('notaTotal').value = '';
-  mostra(document.getElementById('notaMsg'), 'Nota lançada: ' + ok.length + ' item(ns) de matéria-prima.', true);
+    if (erros.length) alert('Nota não lançada, confira a quantidade:\n' + erros.join('\n'));
+  } catch (e) {
+    notasLidas = false;
+  }
 }
 
 // "Tenho X agora": registra a diferença como ajuste
@@ -1168,7 +1181,7 @@ function abrirParte(p) { parte = p; document.activeElement.blur(); renderEstoque
 function renderEstoque(forcar) {
   renderParte(document.getElementById('estBody'), () => telaPrevisao() + telaLotes(), forcar);
   document.querySelectorAll('#mpAbas button').forEach(b => b.classList.toggle('active', b.dataset.p === parte));
-  renderParte(document.getElementById('mpBody'), { insumos: telaInsumos, comprar: telaComprar, receitas: telaReceitas, gastos: () => telaNota() + telaGastos() }[parte], forcar);
+  renderParte(document.getElementById('mpBody'), { insumos: telaInsumos, comprar: telaComprar, receitas: telaReceitas }[parte], forcar);
 }
 
 function renderParte(el, tela, forcar) {
@@ -1212,21 +1225,7 @@ function telaInsumos() {
         <small class="muted">${i.preco ? fmt(i.preco) + (i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada') : 'sem preço'}${ult && q > 0 ? ' · val. ' + dataBR(ult) : ''}</small></span>
         <button class="small secondary" onclick="contar('${i.id}')">Contar</button></div>`;
     }).join('')}</section>
-    <section><h2>Lançar compra</h2>
-    <label>Item<select id="cpIns">${opcoes(lista)}</select></label>
-    <label>Quantidade<input id="cpQtd" inputmode="decimal" placeholder="Ex.: 2"></label>
-    <label>Unidade<select id="cpUn"><option>kg</option><option>g</option><option value="l">L</option><option>ml</option><option>un</option></select></label>
-    <label>Valor total pago<input id="cpValor" inputmode="decimal" placeholder="Ex.: 80,00"></label>
-    <label>Validade (se tiver)<input type="date" id="cpVal"></label>
-    <button onclick="salvarCompra()">Salvar compra</button></section>`;
-}
-
-function telaNota() {
-  return `<section><h2>Nota fiscal</h2>
-    <label>Foto da nota<input type="file" accept="image/*" onchange="lerFoto(this)"></label>
-    <label>Itens (nome; quantidade; valor; validade)<textarea id="nota" placeholder="Mussarela; 2 kg; 80,00; 15/01/2027"></textarea></label>
-    <label>Total da nota<input id="notaTotal" inputmode="decimal" placeholder="Ex.: 152,30"></label>
-    <button onclick="importarNota()">Lançar nota</button><div id="notaMsg"></div></section>`;
+    ${telaGastos()}`;
 }
 
 function telaComprar() {
@@ -1264,85 +1263,21 @@ function telaReceitas() {
     <button class="secondary" onclick="novaReceita()" style="margin-top:10px">+ Nova receita</button></section>`;
 }
 
-// ===== FOTO DA NOTA FISCAL =====
-// Lê o texto da foto e preenche os campos para conferência; nada é lançado sozinho.
-function interpretarNota(texto) {
-  const linhas = texto.split('\n').map(l => l.trim()).filter(Boolean);
-  const dinheiro = l => (l.match(/\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/g) || []);
-  let total = '';
-  for (const re of [/valor\s*a\s*pagar/i, /valor\s*total/i, /^\W*total/i]) {
-    const l = linhas.find(x => re.test(x) && dinheiro(x).length);
-    if (l) { total = dinheiro(l).pop(); break; }
-  }
-  const itens = [];
-  const chaves = insumos().filter(i => i.id !== 'ins_agua').map(i => [i, norm(i.nome).split(/[ -]/)[0]]);
-  linhas.forEach((l, k) => {
-    let n = norm(l).replace(/mucarela|mozarela|mussar\w*/g, 'mussarela');
-    const achado = chaves.find(([, c]) => c.length > 2 && new RegExp('\\b' + c).test(n));
-    if (!achado) return;
-    // em muitas notas o peso e o valor vêm na linha de baixo
-    const trecho = dinheiro(l).length ? l : l + ' ' + (linhas[k + 1] || '');
-    const q = trecho.match(/(\d+(?:[.,]\d+)?)\s*(kg|ml|un|pct|g|l)\s*x/i) || trecho.match(/(\d+(?:[.,]\d+)?)\s*(kg|ml|g|l)\b/i);
-    itens.push(`${achado[0].nome}; ${q ? q[1] + ' ' + q[2].toLowerCase() : '?'}; ${dinheiro(trecho).pop() || '?'}`);
-  });
-  return { total, itens };
-}
-
-let lendo = false;
-async function lerFoto(input) {
-  const arquivo = input.files[0];
-  if (!arquivo || lendo) return;
-  const aviso = (t, ok) => { const b = document.getElementById('notaMsg'); if (b) mostra(b, t, ok); };
-  lendo = true;
-  aviso('Lendo a foto... pode levar um minuto na primeira vez.', true);
-  try {
-    if (!window.Tesseract) await new Promise((ok, erro) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload = ok; s.onerror = erro;
-      document.head.appendChild(s);
-    });
-    const leitor = await Tesseract.createWorker('por');
-    const { data } = await leitor.recognize(arquivo);
-    await leitor.terminate();
-    const r = interpretarNota(data.text);
-    document.getElementById('nota').value = r.itens.join('\n');
-    document.getElementById('notaTotal').value = r.total;
-    aviso(r.itens.length || r.total ? 'Confira os itens e o total com a nota antes de tocar em "Lançar nota".'
-      : 'Não consegui ler. Tire outra foto, de perto e com luz, ou digite o total.', !!(r.itens.length || r.total));
-  } catch (e) {
-    aviso('Não foi possível ler a foto agora. Confira a internet ou digite os dados.', false);
-  }
-  lendo = false;
-  input.value = '';
-}
-
+let gastosAbertos = false;
 function telaGastos() {
   const compras = extra.mov.filter(m => m.valor > 0).sort((a, b) => b.data.localeCompare(a.data));
   const mes = dataISO(Date.now()).slice(0, 7);
   const soma = l => l.reduce((s, m) => s + m.valor, 0);
-  return `<section><h2>Folha de gastos</h2>
+  return `<details class="card" id="gastosBox" ${gastosAbertos ? 'open' : ''} ontoggle="gastosAbertos = this.open"><summary>Gastos lançados</summary>
     <div class="lanc"><span>Gasto neste mês</span><b>${fmt(soma(compras.filter(m => m.data.startsWith(mes))))}</b></div>
     <div class="lanc"><span>Gasto total lançado</span><b>${fmt(soma(compras))}</b></div>
     <button class="secondary" style="margin:10px 0" onclick="baixarPlanilha()">Baixar planilha</button>
     ${compras.map(m => `<div class="lanc"><span>${dataBR(m.data)} · ${esc(achar(m.ins)?.nome || 'Outros itens da nota')}<br><b>${fmt(m.valor)}</b></span>
-      <button class="small secondary" onclick="apagarGasto('${m.id}')">Apagar</button></div>`).join('') || '<div class="empty">Nenhum gasto lançado.</div>'}</section>`;
+      <button class="small secondary" onclick="apagarGasto('${m.id}')">Apagar</button></div>`).join('') || '<div class="empty">Nenhum gasto lançado.</div>'}</details>`;
 }
 
 function apagarGasto(id) {
   if (confirm('Apagar este lançamento? A quantidade dele também sai do estoque.')) col.doc(id).delete().catch(falhou);
-}
-
-function baixarPlanilha() {
-  const linhas = [['Data', 'Item', 'Quantidade', 'Valor (R$)']].concat(extra.mov.filter(m => m.valor > 0).sort((a, b) => a.data.localeCompare(b.data)).map(m => {
-    const i = achar(m.ins);
-    return [dataBR(m.data), i ? i.nome : 'Outros itens da nota', i ? qtdTexto(m.qtd, i.un) : '', m.valor.toFixed(2).replace('.', ',')];
-  }));
-  const csv = '\ufeff' + linhas.map(l => l.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'gastos-lanchonete.csv';
-  a.click();
 }
 
 function totalPedido(o) {
