@@ -197,6 +197,7 @@
     <div class="totais" id="ctTotais"></div>
     <input id="ctBusca" placeholder="Buscar cliente" autocomplete="off" oninput="renderContas()" />
   </section>
+  <section id="ctCustos"></section>
   <div id="ctLista"></div>
   </div>
 
@@ -373,7 +374,36 @@ const RECEITAS = [
     [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1]]))
 ];
 
-const extra = { insumo: [], receita: [], mov: [], lote: [] };
+const extra = { insumo: [], receita: [], mov: [], lote: [], config: [] };
+
+// Gastos invisíveis por mês (estimativas, editáveis na Contabilidade). Óleo e perdas já entram por unidade.
+const INVISIVEIS = [['gas', 'Gás (botijão)', 124], ['sabao', 'Sabão e detergente', 15], ['bucha', 'Bucha e bombril', 10], ['energia', 'Energia (freezer)', 0]];
+const invisivel = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? INVISIVEIS.find(x => x[0] === id)[2];
+const totalInvisivel = () => INVISIVEIS.reduce((s, [id]) => s + invisivel(id), 0);
+function mudarInvisivel(id, v) {
+  const valores = Object.fromEntries(INVISIVEIS.map(([k]) => [k, invisivel(k)]));
+  valores[id] = parsePreco(v);
+  document.activeElement.blur();
+  gravar('config', { id: 'invisiveis', valores });
+}
+
+// Conta do mês: o que sobra é a mão de obra da chefe de produção
+function renderCustos() {
+  const el = document.getElementById('ctCustos');
+  if (el.contains && el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const mes = dataISO(Date.now()).slice(0, 7);
+  const n = necessidade(state.orders.filter(o => dataISO(o.criado).startsWith(mes)), false);
+  const sobra = n.vendaComReceita - n.custo - totalInvisivel();
+  el.innerHTML = `<h2>Resultado do mês</h2>
+    <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
+    <div class="lanc"><span>Ingredientes e embalagem</span><b>− ${fmt(n.custo)}</b></div>
+    <div class="lanc"><span>Gastos invisíveis</span><b>− ${fmt(totalInvisivel())}</b></div>
+    <div class="lanc"><span><b>Mão de obra da produção</b></span><b class="${sobra < 0 ? 'neg' : 'ok'}">${fmt(sobra)}</b></div>
+    ${n.semReceita.size ? `<p class="msg err">Conta incompleta. Fora do cálculo: ${esc([...n.semReceita].join(', '))}</p>` : ''}
+    <details><summary>Ajustar gastos invisíveis (por mês)</summary>
+    ${INVISIVEIS.map(([id, nome]) => `<div class="lanc"><span>${nome}</span><input style="width:110px" inputmode="decimal" value="${invisivel(id).toFixed(2).replace('.', ',')}" onchange="mudarInvisivel('${id}', this.value)"></div>`).join('')}
+    </details>`;
+}
 const mesclar = (base, salvos) => {
   const m = new Map(base.map(x => [x.id, x]));
   salvos.forEach(x => m.set(x.id, x));
@@ -1030,10 +1060,11 @@ function renderSemana() {
   const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
   const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
   document.getElementById('semLucro').innerHTML = `
-    <p class="muted">Inclui 1% de perda. Não inclui gás, energia nem insulfilme.</p>
+    <p class="muted">Inclui 1% de perda e gastos invisíveis estimados. Não inclui insulfilme.</p>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
     <div class="lanc"><span>Custo estimado dos ingredientes</span><b>${fmt(n.custo)}</b></div>
-    <div class="lanc"><span>Lucro estimado</span><b class="ok">${fmt(n.vendaComReceita - n.custo)}</b></div>
+    <div class="lanc"><span>Gastos invisíveis (semana)</span><b>${fmt(totalInvisivel() * 7 / 30)}</b></div>
+    <div class="lanc"><span>Lucro estimado (mão de obra)</span><b class="${n.vendaComReceita - n.custo - totalInvisivel() * 7 / 30 < 0 ? 'neg' : 'ok'}">${fmt(n.vendaComReceita - n.custo - totalInvisivel() * 7 / 30)}</b></div>
     <div class="lanc"><span>Compras lançadas na semana</span><b>${fmt(compras)}</b></div>
     ${n.semReceita.size ? `<p class="muted">Fora do cálculo, sem receita: ${esc([...n.semReceita].join(', '))}</p>` : ''}
     ${semPreco.length ? `<p class="msg err">Lucro ainda incompleto. Falta o preço de: ${esc(semPreco.join(', '))}</p>` : ''}`;
@@ -1124,6 +1155,7 @@ function render() {
   document.getElementById('rsDetalhe').textContent = resumo[2];
   renderSemana();
   renderContas();
+  renderCustos();
   renderEstoque();
   if (!lista.length) el.innerHTML = '<div class="empty">Nenhum pedido aqui.</div>';
   else el.innerHTML = filtro === 'receber' ? porCliente(lista) : (filtro === 'entregar' ? producao(lista) : '') + lista.map(cartao).join('');
