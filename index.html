@@ -161,7 +161,8 @@
   .bandeja-soma input { flex: 1; min-width: 0; font-size: 18px; }
   .bandeja-soma button { font-size: 16px; }
   .bandeja summary { font-size: 15px; margin-top: 8px; }
-  #bdjBox > summary { font-size: 19px; }
+  #bdjBox > summary, #sugBox > summary { font-size: 19px; }
+  #sugBox a { color: #4a2c1a; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -317,6 +318,17 @@
   </section>
   </div>
 
+  <details class="card" id="sugBox">
+    <summary>Sugestões</summary>
+    <h2>Receitas para testar</h2>
+    <div class="lanc"><a href="https://www.receiteria.com.br/receita/enroladinho-de-presunto-e-queijo/" target="_blank" rel="noopener">Enroladinho de presunto e queijo</a></div>
+    <div class="lanc"><a href="https://www.receiteria.com.br/receita/esfiha-de-carne-fechada" target="_blank" rel="noopener">Esfiha de carne</a></div>
+    <div class="lanc"><a href="https://www.receiteria.com.br/receita/torta-salgada-no-pote/" target="_blank" rel="noopener">Torta de frango no pote</a></div>
+    <h2 style="margin-top:16px">Ideias para o app</h2>
+    <textarea id="sugTexto" placeholder="Escreva o que quer mudar"></textarea>
+    <button type="button" style="width:100%;margin-top:8px" onclick="salvarSugestao()">Guardar ideia</button>
+    <div id="sugLista"></div>
+  </details>
 </main>
 
 <script>
@@ -728,6 +740,28 @@ function contarBandeja(id, v) {
 function mudarBandeja(id, campo, v) {
   document.activeElement.blur();
   gravar('insumo', { ...achar(id), [campo]: campo === 'preco' ? parsePreco(v) : v.trim() });
+}
+
+// ----- sugestões guardadas para mandar ao Claude -----
+const sugestoes = () => extra.config.find(c => c.id === 'sugestoes')?.lista || [];
+const gravarSugestoes = lista => gravar('config', { id: 'sugestoes', lista });
+function renderSugestoes() {
+  const l = sugestoes();
+  document.getElementById('sugLista').innerHTML = l.map((t, i) => `<div class="lanc"><span>${esc(t)}</span><button type="button" class="small secondary" onclick="apagarSugestao(${i})">Apagar</button></div>`).join('')
+    + (l.length ? '<button type="button" class="secondary" style="width:100%;margin-top:8px" onclick="copiarSugestoes()">Copiar para enviar no chat</button>' : '');
+}
+function salvarSugestao() {
+  const campo = document.getElementById('sugTexto'), texto = campo.value.trim();
+  if (!texto) return;
+  campo.value = '';
+  gravarSugestoes([...sugestoes(), texto]);
+}
+function apagarSugestao(i) {
+  if (confirm('Apagar esta ideia?')) gravarSugestoes(sugestoes().filter((_, k) => k !== i));
+}
+function copiarSugestoes() {
+  const texto = 'Pode fazer:\n' + sugestoes().map(t => '- ' + t).join('\n');
+  navigator.clipboard.writeText(texto).then(() => alert('Copiado. Agora cole no chat.'), () => prompt('Copie o texto:', texto));
 }
 
 // Conta do mês: o que sobra é a mão de obra da chefe de produção
@@ -1531,6 +1565,7 @@ function render() {
   renderAviso();
   renderABC();
   renderBandejas();
+  renderSugestoes();
   document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const lista = state.orders.filter(noFiltro);
