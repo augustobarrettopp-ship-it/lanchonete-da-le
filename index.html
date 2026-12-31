@@ -203,15 +203,24 @@
   </section>
 
   <section>
+    <details class="card" id="fechBox">
+    <summary>Fechamento de hoje</summary>
+    <div id="fechHoje"></div>
+    </details>
+  </section>
+
+  <section>
     <details id="formBox">
     <summary id="formTitulo">+ Novo pedido</summary>
     <input id="quickInput" placeholder="Nome do cliente" autocomplete="off" oninput="sugerirNomes()" />
     <div class="chips" id="sugestoes"></div>
+    <button type="button" class="secondary" style="width:100%;margin-top:8px" onclick="repetirUltimo()">Repetir último pedido do cliente</button>
     <div class="chips" id="categorias"></div>
     <div id="itensForm"></div>
     <div id="escolhidos"></div>
     <label class="check"><input type="checkbox" id="quickEntregue" /> Já foi entregue</label>
     <label class="check"><input type="checkbox" id="quickPago" /> Já foi pago</label>
+    <label>Forma de pagamento (se já pago)<select id="quickForma"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="cartao">Cartão</option></select></label>
     <button type="button" class="link" id="btObs" onclick="mostrarObs()">+ Adicionar observação</button>
     <input id="quickObs" placeholder="Ex.: sortido sem frango, mini pizza sem cebola" hidden />
     <button id="btSalvar" style="width:100%;margin-top:8px" onclick="criarPedidoRapido()">Salvar pedido</button>
@@ -254,6 +263,7 @@
     <div class="totais" id="ctTotais"></div>
     <input id="ctBusca" placeholder="Buscar cliente" autocomplete="off" oninput="renderContas()" />
   </section>
+  <details class="card" id="atrasosBox"><summary>Atrasos</summary><div id="atrasos"></div></details>
   <div id="ctLista"></div>
   </div>
 
@@ -291,6 +301,7 @@
     <div id="semGrafico"></div>
   </details>
   <button type="button" onclick="baixarPlanilha()">Baixar planilha de custos</button>
+  <button type="button" class="secondary" onclick="baixarCopia()">Baixar cópia dos dados</button>
   </div>
 
   <div class="tela" id="tela-estoque" hidden>
@@ -592,6 +603,15 @@ async function montarXlsx(JSZip, abas) {
   zip.file('_rels/.rels', rels([['officeDocument', 'xl/workbook.xml']]));
   zip.file('[Content_Types].xml', `${cab}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${tipos.join('')}</Types>`);
   return zip;
+}
+
+// Cópia completa (pedidos, cardápio, estoque, compras, lotes, perdas, gastos) em um arquivo
+function baixarCopia() {
+  const copia = { gerado: new Date().toISOString(), pedidos: state.orders, cardapio: state.menu, lancamentos: extra };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }));
+  a.download = 'copia-lanchonete-' + dataISO(Date.now()) + '.json';
+  a.click();
 }
 
 async function baixarPlanilha() {
@@ -1093,7 +1113,7 @@ async function importarNotas() {
       const hora = Date.parse(n.data + 'T12:00') + [...n.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 4e7, 0);
       const mov = (k, x) => lote.set(col.doc('mov_' + hora + '_' + k + '_' + n.id), { id: 'mov_' + hora + '_' + k + '_' + n.id, tipo: 'mov', nota: n.id, data: n.data, ...x });
       linhas.forEach((l, k) => {
-        mov(k, { ins: l.ins.id, qtd: l.qtd, valor: l.valor, validade: l.validade });
+        mov(k, { ins: l.ins.id, qtd: l.qtd, valor: l.valor, validade: l.validade, fornecedor: n.fornecedor || '' });
         if (l.valor > 0) precos.set(l.ins.id, { ...l.ins, preco: l.valor / (l.qtd / fator(l.ins.un)) });
       });
       const outros = (+n.total || 0) - linhas.reduce((t, l) => t + l.valor, 0);
@@ -1150,6 +1170,45 @@ function salvarLote() {
   document.activeElement.blur();
   gravar('lote', { id, receita: r.id, nome: r.nome, un: r.un, qtd, resta: qtd, data, validade, usados });
   renderEstoque(true);
+}
+
+// Perda de matéria-prima: tira do estoque e fica registrada com o motivo
+function registrarPerda(id) {
+  const ins = insumos().find(x => x.id === id);
+  const t = prompt(`Quanto foi perdido de ${ins.nome}? (ex.: ${ins.un === 'g' ? '500 g ou 1 kg' : ins.un === 'ml' ? '1 L' : '2'})`);
+  if (t === null) return;
+  const m = t.trim().match(/^([\d.,]+)\s*([a-zA-Z]*)$/);
+  const qtd = m ? converter(parsePreco(m[1]), m[2] || (ins.un === 'g' || ins.un === 'ml' ? ins.un : ''), ins.un) : null;
+  if (!qtd) return alert('Não entendi a quantidade.');
+  if (qtd > emEstoque(id) + 0.001 && !confirm('Tem menos que isso no estoque. Lançar mesmo assim?')) return;
+  const motivo = motivoPerda();
+  if (!motivo) return;
+  gravar('mov', { id: novoId('mov'), ins: id, qtd: -qtd, valor: 0, perda: true, motivo, data: dataISO(Date.now()) });
+  renderEstoque(true);
+}
+// Perda de salgado pronto: sai do lote, sem mexer na matéria-prima
+function perderLote(id) {
+  const l = extra.lote.find(x => x.id === id);
+  const t = prompt(`Quanto de ${l.nome} foi jogado fora? (em ${l.un}, até ${numero(l.resta)})`);
+  if (t === null) return;
+  const q = parsePreco(t);
+  if (!q || q > l.resta) return alert('Confira a quantidade: tem no máximo ' + numero(l.resta) + '.');
+  const motivo = motivoPerda();
+  if (!motivo) return;
+  gravar('lote', { ...l, resta: l.resta - q });
+  gravar('mov', { id: novoId('mov'), ins: '', qtd: 0, valor: 0, perda: true, motivo, nome: l.nome, quantidade: q, un: l.un, data: dataISO(Date.now()) });
+  renderEstoque(true);
+}
+let perdasAbertas = false;
+function telaPerdas() {
+  const todas = extra.mov.filter(x => x.perda).sort((a, b) => b.data.localeCompare(a.data));
+  const mes = dataISO(Date.now()).slice(0, 7);
+  const valor = todas.filter(x => x.data.startsWith(mes)).reduce((s, x) => s + custoPerda(x), 0);
+  return `<details class="card" id="perdasBox" ${perdasAbertas ? 'open' : ''} ontoggle="perdasAbertas = this.open"><summary>Perdas lançadas</summary>
+    <div class="lanc"><span>Perdas do mês (valor estimado)</span><b>${fmt(valor)}</b></div>
+    ${todas.map(x => `<div class="lanc"><span>${dataBR(x.data)} · ${esc(x.nome || achar(x.ins)?.nome || '?')}<br><small class="muted">${esc(x.motivo || '')} · ${x.ins ? qtdTexto(Math.abs(x.qtd), achar(x.ins)?.un || 'un') : numero(x.quantidade) + ' ' + x.un}</small></span>
+      <button class="small secondary" onclick="apagarGasto('${x.id}')">Apagar</button></div>`).join('') || '<div class="empty">Nenhuma perda lançada.</div>'}
+  </details>`;
 }
 
 function baixarLote(id) {
@@ -1231,8 +1290,20 @@ function telaLotes() {
         <div>Parado há ${parado} dia(s)</div>
         <div><b>${falta < 0 ? 'VENCIDO' : falta === 0 ? 'Vence HOJE' : 'Vence em ' + falta + ' dia(s)'}</b> (${dataBR(l.validade)})</div>
         <div class="actions" style="display:flex"><button class="small" onclick="baixarLote('${l.id}')">Dar baixa</button>
+        <button class="small secondary" onclick="perderLote('${l.id}')">Jogar fora</button>
         <button class="small secondary" onclick="apagarLote('${l.id}')">Lancei errado</button></div></div>`;
     }).join('') || '<div class="empty">Nenhum lote guardado.</div>'}</section>`;
+}
+
+// Última compra (preço, fornecedor) e se subiu ou caiu em relação à compra anterior
+function historicoPreco(i) {
+  const c = extra.mov.filter(m => m.ins === i.id && m.valor > 0 && m.qtd > 0).sort((a, b) => a.data.localeCompare(b.data));
+  if (!c.length) return '';
+  const unitario = m => m.valor / (m.qtd / fator(i.un));
+  const ult = c[c.length - 1], ant = c[c.length - 2], p = unitario(ult);
+  let t = ` · última compra ${fmt(p)}${i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada'}${ult.fornecedor ? ' (' + esc(ult.fornecedor) + ')' : ''}`;
+  if (ant) { const v = p / unitario(ant) - 1; if (Math.abs(v) >= 0.01) t += v > 0 ? ` · subiu ${Math.round(v * 100)}%` : ` · caiu ${Math.round(-v * 100)}%`; }
+  return t;
 }
 
 function telaInsumos() {
@@ -1242,9 +1313,10 @@ function telaInsumos() {
       const vals = extra.mov.filter(m => m.ins === i.id && m.qtd > 0 && m.validade).map(m => m.validade).sort();
       const ult = vals.filter(v => v >= dataISO(Date.now()))[0] || vals[vals.length - 1];
       return `<div class="lanc"><span>${esc(i.nome)}<br><b class="${q < 0 ? 'neg' : ''}">${qtdTexto(q, i.un)}</b>
-        <small class="muted">${i.preco ? fmt(i.preco) + (i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada') : 'sem preço'}${ult && q > 0 ? ' · val. ' + dataBR(ult) : ''}</small></span>
-        <button class="small secondary" onclick="contar('${i.id}')">Contar</button></div>`;
+        <small class="muted">${i.preco ? fmt(i.preco) + (i.un === 'g' ? '/kg' : i.un === 'ml' ? '/L' : ' cada') : 'sem preço'}${ult && q > 0 ? ' · val. ' + dataBR(ult) : ''}${historicoPreco(i)}</small></span>
+        <button class="small secondary" onclick="contar('${i.id}')">Contar</button><button class="small secondary" onclick="registrarPerda('${i.id}')">Perda</button></div>`;
     }).join('')}</section>
+    ${telaPerdas()}
     ${telaGastos()}`;
 }
 
@@ -1299,6 +1371,28 @@ function telaGastos() {
 function apagarGasto(id) {
   if (confirm('Apagar este lançamento? A quantidade dele também sai do estoque.')) col.doc(id).delete().catch(falhou);
 }
+
+// Forma de pagamento: dinheiro, pix ou cartão (pendente = fiado, ainda não tem forma)
+function perguntaForma() {
+  const r = prompt('Como pagou? Digite: 1 = dinheiro, 2 = Pix, 3 = cartão', '1');
+  if (r === null) return null;
+  const t = norm(r);
+  return /^(2|pix)/.test(t) ? 'pix' : /^(3|cart)/.test(t) ? 'cartao' : 'dinheiro';
+}
+function formasTexto(lista) {
+  const f = { dinheiro: 0, pix: 0, cartao: 0, sem: 0 };
+  lista.forEach(o => { const v = totalPedido(o); if (f[o.forma] !== undefined) f[o.forma] += v; else f.sem += v; });
+  return `dinheiro ${fmt(f.dinheiro)} · Pix ${fmt(f.pix)} · cartão ${fmt(f.cartao)}` + (f.sem ? ` · sem forma ${fmt(f.sem)}` : '');
+}
+// Perda: motivo escolhido por número
+function motivoPerda() {
+  const r = prompt('Motivo: 1 = vencido, 2 = queimou ou estragou, 3 = sobra de produção, 4 = outro', '1');
+  if (r === null) return null;
+  const t = norm(r);
+  return /^2/.test(t) ? 'queimou ou estragou' : /^3/.test(t) ? 'sobra de produção' : /^4/.test(t) ? 'outro' : 'vencido';
+}
+// valor estimado de uma perda de insumo (preço atual da matéria-prima)
+const custoPerda = m => { const i = m.ins ? achar(m.ins) : null; return i ? Math.abs(m.qtd) / fator(i.un) * (i.preco || 0) : 0; };
 
 function totalPedido(o) {
   return o.itens.reduce((s, i) => s + i.qtd * i.preco, 0);
@@ -1386,6 +1480,7 @@ function limparForm() {
   document.getElementById('quickObs').hidden = true;
   document.getElementById('quickEntregue').checked = false;
   document.getElementById('quickPago').checked = false;
+  document.getElementById('quickForma').value = 'dinheiro';
   document.getElementById('btObs').hidden = false;
   document.getElementById('btCancelar').hidden = true;
   document.getElementById('formTitulo').textContent = '+ Novo pedido';
@@ -1407,12 +1502,29 @@ function editar(id) {
   document.getElementById('quickInput').value = o.nome;
   document.getElementById('quickEntregue').checked = !!o.entregue;
   document.getElementById('quickPago').checked = o.status === 'pago';
+  document.getElementById('quickForma').value = o.forma || 'dinheiro';
   if (o.obs) { mostrarObs(); document.getElementById('quickObs').value = o.obs; }
   document.getElementById('btCancelar').hidden = false;
   document.getElementById('formTitulo').textContent = 'Editar pedido de ' + o.nome;
   document.getElementById('formBox').open = true;
   document.getElementById('btSalvar').textContent = 'Salvar alterações';
   document.getElementById('formTitulo').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Carrega no formulário o último pedido do cliente digitado
+function repetirUltimo() {
+  const box = document.getElementById('quickMsg');
+  const nome = document.getElementById('quickInput').value.trim();
+  if (!nome) return mostra(box, 'Digite o nome do cliente primeiro.', false);
+  const ult = state.orders.filter(o => chaveCliente(o.nome) === chaveCliente(nome)).sort((a, b) => b.criado - a.criado)[0];
+  if (!ult) return mostra(box, 'Nenhum pedido anterior de ' + nome + '.', false);
+  carrinho.clear();
+  ult.itens.filter(i => !ehDivida(i.nome)).forEach(i => {
+    const p = state.menu.find(m => m.nome === i.nome);
+    carrinho.set(i.nome, { nome: i.nome, qtd: i.qtd, preco: p ? p.preco : i.preco });
+  });
+  renderForm();
+  mostra(box, `Carregado o último pedido de ${ult.nome}. Confira e salve.`, true);
 }
 
 function criarPedidoRapido() {
@@ -1434,8 +1546,8 @@ function criarPedidoRapido() {
     entregue, entregueEm: entregue ? base.entregueEm || Date.now() : null };
   const pago = document.getElementById('quickPago').checked;
   Object.assign(pedido, pago
-    ? { status: 'pago', pagoEm: base.pagoEm || Date.now(), via: base.via || 'manual' }
-    : { status: 'pendente', pagoEm: null, via: null });
+    ? { status: 'pago', pagoEm: base.pagoEm || Date.now(), via: base.via || 'manual', forma: base.forma || document.getElementById('quickForma').value }
+    : { status: 'pendente', pagoEm: null, via: null, forma: null });
   if (antigo && antigo.status === 'pago' && pedido.status === 'pago' && Math.abs(totalPedido(pedido) - totalPedido(antigo)) > 0.005 &&
       !confirm(`Esse pedido já está pago e o total vai mudar de ${fmt(totalPedido(antigo))} para ${fmt(totalPedido(pedido))}. Ele continua como pago. Salvar?`)) return;
   // estoque: pedidos entregues antes desta atualização (sem "baixas") não são mexidos
@@ -1461,8 +1573,11 @@ function mostra(el, texto, ok) {
 function togglePago(id) {
   const o = state.orders.find(x => x.id === id);
   if (!o) return;
-  if (o.status === 'pendente') { o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'manual'; }
-  else { o.status = 'pendente'; o.pagoEm = null; o.via = null; }
+  if (o.status === 'pendente') {
+    const forma = perguntaForma();
+    if (forma === null) return;
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'manual'; o.forma = forma;
+  } else { o.status = 'pendente'; o.pagoEm = null; o.via = null; o.forma = null; }
   gravarPedido(o);
 }
 
@@ -1618,7 +1733,7 @@ function renderSemana() {
   const pedidos = state.orders.filter(o => o.criado >= ini.getTime() && o.criado < fim.getTime());
   document.getElementById('semResumo').innerHTML = `
     <div class="resumo"><b>${fmt(soma(pedidos))}</b>
-    <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div></div>`;
+    <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div><div class="muted">Recebido por forma: ${formasTexto(pedidos.filter(o => o.status === 'pago'))}</div></div>`;
 
   document.getElementById('semPrazos').innerHTML = telaPrazos(pedidos);
 
@@ -1678,7 +1793,7 @@ function processarPagamento() {
 
   if (candidatos.length === 1) {
     const o = candidatos[0];
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco';
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco'; o.forma = 'pix';
     document.getElementById('bankInput').value = '';
     gravarPedido(o);
     return mostra(box, `Pagamento de ${fmt(valor)} de ${o.nome} registrado como PAGO.`, true);
@@ -1694,7 +1809,7 @@ function processarPagamento() {
   }
   if (mesmoValor.length === 1 && !nomeBanco) {
     const o = mesmoValor[0];
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco';
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco'; o.forma = 'pix';
     document.getElementById('bankInput').value = '';
     gravarPedido(o);
     return mostra(box, `Valor de ${fmt(valor)} bateu com o pedido de ${o.nome}. Registrado como PAGO.`, true);
@@ -1733,6 +1848,7 @@ function render() {
   document.getElementById('rsDetalhe').textContent = resumo[2];
   renderSemana();
   renderContas();
+  renderFechamento();
   renderCustos();
   renderEstoque();
   if (!lista.length) el.innerHTML = '<div class="empty">Nenhum pedido aqui.</div>';
@@ -1762,8 +1878,47 @@ const cartao = o => `
     </div>`;
 
 const contasAbertas = new Set();
+function renderAtrasos(devidos) {
+  const hoje = dataISO(Date.now());
+  const linhas = [...agrupar(devidos)].map(([, l]) => ({ nome: l[0].nome, valor: soma(l), dias: diasEntre(dataISO(Math.min(...l.map(o => o.criado))), hoje) }))
+    .filter(x => x.dias >= 1).sort((a, b) => b.dias - a.dias);
+  const faixas = [['Até 7 dias', 1, 7], ['8 a 30 dias', 8, 30], ['Mais de 30 dias', 31, 1e9]];
+  document.getElementById('atrasos').innerHTML = faixas.map(([t, a, b]) => {
+    const g = linhas.filter(x => x.dias >= a && x.dias <= b);
+    return `<div class="lanc"><span><b>${t}</b><br><small class="muted">${g.map(x => esc(x.nome) + ' (' + x.dias + ' dias)').join(', ') || 'ninguém'}</small></span><b>${g.length ? fmt(g.reduce((s, x) => s + x.valor, 0)) : '—'}</b></div>`;
+  }).join('') + '<p class="muted">Conta a partir da data do pedido, para quem ainda deve.</p>';
+}
+
+let caixaContado = '';
+// Dinheiro recebido hoje, pelas vendas pagas hoje
+function fechamentoHoje() {
+  const hoje = dataISO(Date.now());
+  const pagos = state.orders.filter(o => o.status === 'pago' && o.pagoEm && dataISO(o.pagoEm) === hoje);
+  const dinheiro = soma(pagos.filter(o => o.forma === 'dinheiro'));
+  const perdas = extra.mov.filter(m => m.perda && m.data === hoje);
+  return { pagos, dinheiro, perdas };
+}
+function difTexto() {
+  const { dinheiro } = fechamentoHoje();
+  if (!caixaContado.trim()) return `Dinheiro esperado no caixa: ${fmt(dinheiro)}`;
+  const dif = parsePreco(caixaContado) - dinheiro;
+  return (Math.abs(dif) < 0.005 ? 'Confere' : dif > 0 ? 'Sobra ' + fmt(dif) : 'Falta ' + fmt(-dif)) + ` (esperado ${fmt(dinheiro)})`;
+}
+function atualizaDif() { document.getElementById('fechDif').textContent = difTexto(); }
+function renderFechamento() {
+  const el = document.getElementById('fechHoje');
+  if (!el || el.contains(document.activeElement) && document.activeElement.id === 'fechCaixa') return;
+  const { pagos, perdas } = fechamentoHoje();
+  el.innerHTML = `<div class="lanc"><span>Recebido hoje</span><b>${fmt(soma(pagos))}</b></div>
+    <p class="muted">${formasTexto(pagos)}</p>
+    <div class="lanc"><span>Perdas lançadas hoje</span><b>${perdas.length ? fmt(perdas.reduce((s, m) => s + custoPerda(m), 0)) : 'nenhuma'}</b></div>
+    <label>Dinheiro contado no caixa<input id="fechCaixa" inputmode="decimal" value="${esc(caixaContado)}" oninput="caixaContado = this.value; atualizaDif()"></label>
+    <p id="fechDif" class="muted">${difTexto()}</p>`;
+}
+
 function renderContas() {
   const devidos = state.orders.filter(o => o.status === 'pendente');
+  renderAtrasos(devidos);
   const pagos = state.orders.filter(o => o.status === 'pago');
   document.getElementById('ctTotais').innerHTML = `
     <div class="stat">A receber<b>${fmt(soma(devidos))}</b><small>${agrupar(devidos).size} devendo</small></div>
@@ -1871,9 +2026,9 @@ function porCliente(pedidos) {
     </div>`).join('');
 }
 
-function quitar(pedidos, via) {
+function quitar(pedidos, via, forma) {
   pedidos.forEach(o => {
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = via;
+    o.status = 'pago'; o.pagoEm = Date.now(); o.via = via; o.forma = forma || (via === 'banco' ? 'pix' : null);
     gravarPedido(o);
   });
   render();
@@ -1881,7 +2036,9 @@ function quitar(pedidos, via) {
 
 function receberTudo(k) {
   const l = state.orders.filter(o => o.status === 'pendente' && chaveCliente(o.nome) === k);
-  if (l.length && confirm(`Marcar ${qtdPedidos(l.length)} de ${l[0].nome} como pago? Total: ${fmt(soma(l))}`)) quitar(l, 'manual');
+  if (!l.length || !confirm(`Marcar ${qtdPedidos(l.length)} de ${l[0].nome} como pago? Total: ${fmt(soma(l))}`)) return;
+  const forma = perguntaForma();
+  if (forma !== null) quitar(l, 'manual', forma);
 }
 
 function renderMenu() {
