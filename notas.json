@@ -7,5 +7,15 @@
     { "nome": "Óleo", "qtd": "3,6 L", "valor": 31.96 },
     { "nome": "Caldo de galinha (tablete)", "qtd": "12 un", "valor": 8.98 },
     { "nome": "Frango temperado", "qtd": "800 g", "valor": 39.96 }
+  ] },
+  { "id": "2026-12-28-b", "data": "2026-12-28", "total": 65.55, "itens": [
+    { "nome": "Coxão mole", "qtd": "502 g", "valor": 25.09 },
+    { "nome": "Fermento", "qtd": "200 g", "valor": 12.99 },
+    { "nome": "Sazón", "qtd": "60 g", "valor": 6.49 },
+    { "nome": "Erva Kitano", "qtd": "40 g", "valor": 14.99 },
+    { "nome": "Vinagre", "qtd": "750 ml", "valor": 5.99 }
+  ] },
+  { "id": "2026-12-05-a", "data": "2026-12-05", "total": 123.98, "itens": [
+    { "nome": "Calabresa", "qtd": "5 kg", "valor": 123.98 }
   ] }
 ]
