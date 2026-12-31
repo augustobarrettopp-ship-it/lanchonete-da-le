@@ -390,6 +390,113 @@ function mudarInvisivel(id, v) {
   gravar('config', { id: 'invisiveis', valores });
 }
 
+// ----- planilha de custos (.xlsx com gráficos) -----
+const BOTAO_PLANILHA = '<button type="button" onclick="baixarPlanilha()" style="width:100%;margin:10px 0">Baixar planilha de custos</button>';
+const carregarZip = () => window.JSZip ? Promise.resolve() : new Promise((ok, erro) => {
+  const t = document.createElement('script');
+  t.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+  t.onload = ok; t.onerror = erro;
+  document.head.appendChild(t);
+});
+const segunda = iso => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dataISO(d); };
+const variacao = (atual, antes) => antes ? atual / antes - 1 : '';
+
+function dadosPlanilha() {
+  const compras = extra.mov.filter(m => m.valor > 0).map(m => ({ ...m, hora: +String(m.id).split('_')[1] || 0 }))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.hora - b.hora);
+  const nome = id => achar(id)?.nome || id;
+  // itens lançados juntos (menos de 10 segundos de diferença) são a mesma nota
+  const notas = [];
+  compras.forEach(c => {
+    const u = notas[notas.length - 1];
+    if (u && u.data === c.data && c.hora - u.hora < 10000) { u.total += c.valor; u.itens++; u.hora = c.hora; }
+    else notas.push({ data: c.data, hora: c.hora, total: c.valor, itens: 1 });
+    c.nota = notas.length;
+  });
+  const semanas = [...new Set([...compras.map(c => segunda(c.data)), ...state.orders.map(o => segunda(dataISO(o.criado)))])].sort().map(ini => {
+    const n = necessidade(state.orders.filter(o => segunda(dataISO(o.criado)) === ini), false);
+    const pedidos = state.orders.filter(o => segunda(dataISO(o.criado)) === ini);
+    return { ini, gasto: compras.filter(c => segunda(c.data) === ini).reduce((t, c) => t + c.valor, 0),
+      vendas: pedidos.reduce((t, o) => t + o.itens.filter(i => !ehDivida(i.nome)).reduce((v, i) => v + i.qtd * i.preco, 0), 0), custo: n.custo };
+  });
+  const itens = [...new Set(compras.map(c => c.ins))].map(id => {
+    const l = compras.filter(c => c.ins === id), un = achar(id)?.un || 'un';
+    const preco = c => c && c.qtd > 0 ? c.valor / (c.qtd / fator(un)) : '';
+    const atual = preco(l[l.length - 1]), antes = preco(l[l.length - 2]);
+    return { nome: nome(id), total: l.reduce((t, c) => t + c.valor, 0), un: un === 'g' ? 'kg' : un === 'ml' ? 'L' : un, antes, atual };
+  }).sort((a, b) => b.total - a.total);
+  const curta = iso => dataBR(iso).slice(0, 5);
+  return [
+    { nome: 'Semanas', titulo: 'Gasto e venda por semana', series: [1, 3], tipos: ['t', 'r', 'p', 'r', 'r'],
+      cab: ['Semana de', 'Compras', 'Aumento das compras', 'Vendas', 'Custo estimado do vendido'],
+      linhas: semanas.map((x, i) => [curta(x.ini), x.gasto, variacao(x.gasto, semanas[i - 1]?.gasto), x.vendas, x.custo]) },
+    { nome: 'Notas', titulo: 'Total de cada nota', series: [3], tipos: ['t', 't', 'n', 'r', 'r', 'p'],
+      cab: ['Nota', 'Data', 'Itens', 'Total', 'Diferença da anterior', 'Variação'],
+      linhas: notas.map((x, i) => ['Nota ' + (i + 1) + ' (' + curta(x.data) + ')', dataBR(x.data), x.itens, x.total,
+        i ? x.total - notas[i - 1].total : '', variacao(x.total, notas[i - 1]?.total)]) },
+    { nome: 'Itens', titulo: 'No que mais gastou', series: [1], tipos: ['t', 'r', 't', 'r', 'r', 'p'],
+      cab: ['Item', 'Total gasto', 'Unidade', 'Preço anterior', 'Último preço', 'Variação do preço'],
+      linhas: itens.map(x => [x.nome, x.total, x.un, x.antes, x.atual, x.antes && x.atual ? variacao(x.atual, x.antes) : '']) },
+    { nome: 'Compras', tipos: ['t', 't', 't', 'n', 't', 'r'], cab: ['Nota', 'Data', 'Item', 'Quantidade', 'Unidade', 'Valor'],
+      linhas: compras.map(c => ['Nota ' + c.nota, dataBR(c.data), nome(c.ins), c.qtd, achar(c.ins)?.un || '', c.valor]) }
+  ];
+}
+
+async function montarXlsx(JSZip, abas) {
+  const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => String.fromCharCode(65 + i);
+  const cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const P = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const rels = l => `${cab}<Relationships xmlns="${P}">${l.map(([tipo, alvo], i) => `<Relationship Id="rId${i + 1}" Type="${R}/${tipo}" Target="${alvo}"/>`).join('')}</Relationships>`;
+  const zip = new JSZip(), tipos = [];
+  const parte = (caminho, tipo, xml) => { zip.file(caminho, cab + xml); tipos.push(`<Override PartName="/${caminho}" ContentType="application/vnd.openxmlformats-officedocument.${tipo}+xml"/>`); };
+  const estilo = { t: 0, n: 0, r: 1, p: 2 };
+  abas.forEach((a, k) => {
+    const n = k + 1;
+    const celula = (v, c, l, s) => v === '' || v == null ? '' : typeof v === 'number'
+      ? `<c r="${col(c)}${l}" s="${s}"><v>${v}</v></c>`
+      : `<c r="${col(c)}${l}" s="${s}" t="inlineStr"><is><t>${x(v)}</t></is></c>`;
+    const linhas = [a.cab, ...a.linhas].map((lin, i) => `<row r="${i + 1}">${lin.map((v, c) => celula(v, c, i + 1, i ? estilo[a.tipos[c]] : 3)).join('')}</row>`).join('');
+    const grafico = a.series && a.linhas.length;
+    parte(`xl/worksheets/sheet${n}.xml`, 'spreadsheetml.worksheet',
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><cols>${a.cab.map((_, c) => `<col min="${c + 1}" max="${c + 1}" width="${c ? 22 : 24}" customWidth="1"/>`).join('')}</cols><sheetData>${linhas}</sheetData>${grafico ? '<drawing r:id="rId1"/>' : ''}</worksheet>`);
+    if (!grafico) return;
+    zip.file(`xl/worksheets/_rels/sheet${n}.xml.rels`, rels([['drawing', `../drawings/drawing${n}.xml`]]));
+    zip.file(`xl/drawings/_rels/drawing${n}.xml.rels`, rels([['chart', `../charts/chart${n}.xml`]]));
+    const topo = a.linhas.length + 2;
+    parte(`xl/drawings/drawing${n}.xml`, 'drawing',
+      `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${topo}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${topo + 18}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Grafico"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="${R}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`);
+    const fim = a.linhas.length + 1;
+    const pontos = (vals, f) => `<c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${f(v)}</c:v></c:pt>`).join('')}`;
+    const series = a.series.map((c, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${x(a.cab[c])}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val="${i ? 'C9962E' : 'A02D20'}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/><c:cat><c:strRef><c:f>'${a.nome}'!$A$2:$A$${fim}</c:f><c:strCache>${pontos(a.linhas.map(l => l[0]), x)}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>'${a.nome}'!$${col(c)}$2:$${col(c)}$${fim}</c:f><c:numCache>${pontos(a.linhas.map(l => l[c] || 0), v => v)}</c:numCache></c:numRef></c:val></c:ser>`).join('');
+    const eixo = (tag, id, cruza, pos, extraXml) => `<c:${tag}><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${extraXml}<c:crossAx val="${cruza}"/></c:${tag}>`;
+    parte(`xl/charts/chart${n}.xml`, 'drawingml.chart',
+      `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${x(a.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:axId val="1"/><c:axId val="2"/></c:barChart>${eixo('catAx', 1, 2, 'b', '')}${eixo('valAx', 2, 1, 'l', '<c:majorGridlines/><c:numFmt formatCode="#,##0" sourceLinked="0"/>')}</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`);
+  });
+  parte('xl/styles.xml', 'spreadsheetml.styles', `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="+0%;-0%;0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf xfId="0"/><xf numFmtId="164" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" xfId="0" applyNumberFormat="1"/><xf fontId="1" xfId="0" applyFont="1"/></cellXfs></styleSheet>`);
+  parte('xl/workbook.xml', 'spreadsheetml.sheet.main', `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${abas.map((a, i) => `<sheet name="${a.nome}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
+  zip.file('xl/_rels/workbook.xml.rels', rels([...abas.map((_, i) => ['worksheet', `worksheets/sheet${i + 1}.xml`]), ['styles', 'styles.xml']]));
+  zip.file('_rels/.rels', rels([['officeDocument', 'xl/workbook.xml']]));
+  zip.file('[Content_Types].xml', `${cab}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${tipos.join('')}</Types>`);
+  return zip;
+}
+
+async function baixarPlanilha() {
+  try {
+    await carregarZip();
+    const zip = await montarXlsx(window.JSZip, dadosPlanilha());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'custos-lanches-da-le-' + dataISO(Date.now()) + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    alert('Não consegui gerar a planilha. Confira a internet e tente de novo.');
+  }
+}
+
 // Conta do mês: o que sobra é a mão de obra da chefe de produção
 function renderCustos() {
   const el = document.getElementById('ctCustos');
@@ -402,7 +509,7 @@ function renderCustos() {
     const c = necessidade([{ itens: [{ nome: m.nome, qtd: 1, preco: m.preco }] }], false);
     return `<div class="lanc"><span>${esc(m.nome)}</span><b>${c.semReceita.size ? 'falta dado' : fmt(c.custo)}</b></div>`;
   }).join('');
-  el.innerHTML = `<h2>Resultado do mês</h2>
+  el.innerHTML = `${BOTAO_PLANILHA}<h2>Resultado do mês</h2>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
     <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>− ${fmt(n.custo)}</b></div>
     <div class="lanc"><span>Gastos invisíveis</span><b>− ${fmt(gastos)}</b></div>
@@ -1088,6 +1195,7 @@ function renderSemana() {
   const compras = extra.mov.filter(m => m.valor > 0 && m.data >= dataISO(ini) && m.data < dataISO(fim)).reduce((s, m) => s + m.valor, 0);
   const semPreco = [...n.total.keys()].filter(id => id !== 'ins_agua' && !achar(id)?.preco).map(id => achar(id)?.nome);
   document.getElementById('semLucro').innerHTML = `
+    ${BOTAO_PLANILHA}
     <p class="muted">Inclui 1% de perda, energia da fritura, insulfilme e gastos invisíveis (estimativas).</p>
     <div class="lanc"><span>Vendas com receita</span><b>${fmt(n.vendaComReceita)}</b></div>
     <div class="lanc"><span>Ingredientes, embalagem e fritura</span><b>${fmt(n.custo)}</b></div>
