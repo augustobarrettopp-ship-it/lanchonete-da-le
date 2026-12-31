@@ -824,10 +824,11 @@ const medida = (v, un) => v >= 1000 && (un === 'g' || un === 'ml') ? (v / 1000).
 function linhaIngrediente([de, k, q]) {
   if (de === 'e') {
     const [nome, vale, un] = MEDIDAS_EXTRA[k];
-    return { nome, qtd: medida(q * vale, un), custo: q * ajuste(k, PRECOS_EXTRA.find(x => x[0] === k)[2]) };
+    const g = k === 'ovo' ? q * 50 : un === 'g' || un === 'ml' ? q * vale : 0;
+    return { nome, qtd: medida(q * vale, un), custo: q * ajuste(k, PRECOS_EXTRA.find(x => x[0] === k)[2]), g };
   }
   const i = achar('ins_' + k), peso = i?.un === 'g' || i?.un === 'ml';
-  return { nome: i?.nome || k, qtd: medida(peso ? q * 1000 : q, peso ? i.un : 'un'), custo: q * (i?.preco || 0) };
+  return { nome: i?.nome || k, qtd: medida(peso ? q * 1000 : q, peso ? i.un : 'un'), custo: q * (i?.preco || 0), g: peso ? q * 1000 : 0 };
 }
 function contaSugestao(r, peso, margem) {
   const linhas = r.ing.map(linhaIngrediente);
@@ -844,7 +845,8 @@ function contaSugestao(r, peso, margem) {
   const custo = direto + preco * peso;
   const lucro = preco - custo;
   outros.push(['Gastos invisíveis', preco * peso * r.rende]);
-  return { linhas, outros, total, totalGeral: custo * r.rende, entra: preco * (1 - peso), custo, preco, lucro, margemLucro: preco ? lucro / preco : 0, sobreCusto: custo ? lucro / custo : 0 };
+  const gramas = linhas.reduce((t, l) => t + l.g, 0);
+  return { gramas, linhas, outros, total, totalGeral: custo * r.rende, entra: preco * (1 - peso), custo, preco, lucro, margemLucro: preco ? lucro / preco : 0, sobreCusto: custo ? lucro / custo : 0 };
 }
 // curva de lucro: começa no custo da receita (prejuízo) e sobe a cada unidade vendida
 function curvaLucro(r, c) {
@@ -871,6 +873,7 @@ function cartaoSugestao(r, peso, margem, aberto) {
     <div class="lanc"><span>Margem de lucro</span><b>${pct(c.margemLucro)}</b></div>
     <div class="lanc"><span>Em cima do custo</span><b>${pct(c.sobreCusto)}</b></div>
     <p><b>Curva de lucro</b></p>${curvaLucro(r, c)}
+    ${c.gramas && r.rende ? `<p><b>Tamanho:</b> cada unidade tem cerca de ${Math.round(c.gramas / r.rende)} g crus (massa e recheio). A receita toda dá ~${(c.gramas / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg. Estimativa pelos ingredientes.</p>` : ''}
     <p><b>Receita (${r.rende} unidades)</b></p>
     ${c.linhas.map(l => linha(l.nome, l.custo, l.qtd)).join('')}
     ${c.outros.map(([nome, v]) => linha(nome, v)).join('')}
