@@ -502,7 +502,7 @@ const INSUMOS = [
   ['tomate','Tomate','g',17.99], ['cebola','Cebola','g',10.99], ['carne','Carne moída','g',35],
   ['farinha','Farinha de trigo','g',3.98], ['margarina','Margarina 80%','g',19],
   ['caldo','Caldo de galinha (tablete)','un',7 / 6], ['salg','Sal','g',6], ['acafraog','Açafrão','g',100],
-  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','BDJ pastéis (congelados)','un',0.3], ['filme','Insulfilme (metro)','m',0.041], ['etiqueta','Etiqueta de validade','un',0.025], ['bdj_frita','Bandeja frita (com tampa)','un',0.6], ['bdj_minipizza','Bandeja de mini pizza','un',0]
+  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','BDJ pastéis (congelados)','un',0.2], ['filme','Insulfilme (metro)','m',0.041], ['etiqueta','Etiqueta de validade','un',0.025], ['bdj_frita','Bandeja frita (com tampa)','un',0.6], ['bdj_minipizza','Bandeja de mini pizza','un',0.3]
 ].map(([id, nome, un, preco]) => ({ id: 'ins_' + id, nome, un, preco }));
 const rec = (id, nome, rende, un, itens, produto = '') => ({ id: 'rec_' + id, nome, rende, un, produto,
   itens: itens.map(([ref, qtd]) => ({ ref, qtd })) });
