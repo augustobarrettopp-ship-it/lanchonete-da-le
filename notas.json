@@ -1,5 +1,5 @@
 [
-  { "id": "2026-12-28-a", "data": "2026-12-28", "total": 237.80, "itens": [
+  { "id": "2026-12-28-a", "cancelada": true, "data": "2026-12-28", "total": 237.80, "itens": [
     { "nome": "Carne moída", "qtd": "3,214 kg", "valor": 106.00 },
     { "nome": "Tomate", "qtd": "1,138 kg", "valor": 20.47 },
     { "nome": "Cebola", "qtd": "0,962 kg", "valor": 10.57 },
@@ -20,5 +20,14 @@
   ] },
   { "id": "2026-12-05-b", "data": "2026-12-05", "total": 123.98, "itens": [
     { "nome": "Calabresa", "qtd": "5 kg", "valor": 123.98 }
+  ] },
+  { "id": "2026-12-28-c", "data": "2026-12-28", "total": 237.80, "itens": [
+    { "nome": "Carne moída", "qtd": "3,214 kg", "valor": 106.00 },
+    { "nome": "Tomate", "qtd": "1,138 kg", "valor": 20.47 },
+    { "nome": "Cebola", "qtd": "0,962 kg", "valor": 10.57 },
+    { "nome": "Alho", "qtd": "0,736 kg", "valor": 19.86 },
+    { "nome": "Óleo", "qtd": "3,6 L", "valor": 31.96 },
+    { "nome": "Caldo de galinha (tablete)", "qtd": "12 un", "valor": 8.98 },
+    { "nome": "Frango temperado", "qtd": "2 kg", "valor": 39.96 }
   ] }
 ]
