@@ -1751,8 +1751,7 @@ function avisoFaltaHtml(itens) {
   if (!controlaEstoque() || !itens.length) return '';
   const falta = faltaProntos(itens);
   if (!falta.length) return '';
-  return `<div class="alerta" role="alert"><b>Estoque baixo:</b> ${falta.map(x => `faltam ${x.falta} de ${esc(x.nome)}`).join(' · ')}.
-    A venda pode ser salva mesmo assim; a produção vai receber a lista.</div>`;
+  return `<div class="alerta" role="alert"><b>Estoque baixo:</b> ${falta.map(x => esc(x.nome)).join(', ')}</div>`;
 }
 // o que a produção precisa fazer agora: pedidos ainda não entregues menos o que já está pronto
 function produzirAgora() {
