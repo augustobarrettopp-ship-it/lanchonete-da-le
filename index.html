@@ -175,7 +175,8 @@
   .bandeja summary { font-size: 15px; margin-top: 8px; }
   #bdjBox > summary, #sugBox > summary { font-size: 19px; }
   #sugBox a { color: #4a2c1a; font-size: 16px; }
-</style>
+.alerta{color:#8a1c12;background:#fdecea;border-radius:8px;padding:8px 10px;margin:8px 0;font-weight:500}
+  </style>
 </head>
 <body>
 <header>
@@ -210,6 +211,7 @@
     <button type="button" class="secondary" style="width:100%;margin-top:8px" onclick="repetirUltimo()">Repetir último pedido do cliente</button>
     <div class="chips" id="categorias"></div>
     <div id="itensForm"></div>
+    <div id="avisoFalta"></div>
     <div id="escolhidos"></div>
     <label class="check"><input type="checkbox" id="quickEntregue" /> Já foi entregue</label>
     <label class="check"><input type="checkbox" id="quickPago" /> Já foi pago</label>
@@ -720,7 +722,10 @@ function telaPrevisao() {
   const p = previsao();
   const rotulo = { falta: '<b class="neg">Falta</b>', atencao: '<b class="atencao">Atenção</b>', ok: '<b class="ok">Ok</b>' };
   const dia = iso => dataBR(iso).slice(0, 5);
-  return `<section><h2>Próxima semana · ${dia(p.proxima)} a ${dia(somaDias(p.proxima, 6))}</h2>
+  const produzir = produzirAgora();
+  return `<section><h2>Produção: fazer agora</h2>
+    ${produzir.map(x => `<div class="lanc"><span>${esc(x.nome)}<br><small class="muted">pedidos em aberto pedem mais do que tem pronto</small></span><b class="neg">faltam ${x.falta}${x.bandejas ? ` · ${x.bandejas} bandeja(s)` : ''}</b></div>`).join('') || '<p class="muted">Nada em falta para os pedidos em aberto.</p>'}
+    </section><section><h2>Próxima semana · ${dia(p.proxima)} a ${dia(somaDias(p.proxima, 6))}</h2>
     ${p.ehPagamento ? `<p class="aviso">Semana de pagamento: deve vender mais.${p.aprendeu ? '' : ' Ainda sem histórico para calcular quanto a mais.'}</p>` : ''}
     ${p.itens.map(x => `<div class="lanc"><span>${esc(x.nome)}<br><small class="muted">previsão ${x.prev} ${x.un}${x.est === null ? '' : ` · mínimo ${x.minimo} · tem ${x.est}`}</small></span>${rotulo[x.nivel] || ''}</div>`).join('') || '<p class="muted">Sem vendas para prever.</p>'}
     ${p.soAtual && p.itens.length ? '<p class="muted">Previsão inicial, só com esta semana.</p>' : ''}
@@ -1558,6 +1563,7 @@ function renderForm() {
       <button type="button" aria-label="Colocar ${esc(i.nome)}" onclick="somar(${i.id}, 1)">+</button></div>`;
   }).join('');
   const itens = [...carrinho.values()];
+  document.getElementById('avisoFalta').innerHTML = avisoFaltaHtml(itens);
   document.getElementById('escolhidos').textContent = itens.length
     ? itens.map(i => i.qtd + ' ' + i.nome).join(' · ') + ' — ' + fmt(totalPedido({ itens })) : '';
 }
@@ -1696,6 +1702,38 @@ function togglePago(id) {
     if (forma === null) return;
     lancarPagamento(o, valor, forma, 'manual');
   } else { o.status = 'pendente'; o.pagoEm = null; o.via = null; o.forma = null; o.pagamentos = null; gravarPedido(o); }
+}
+
+// ----- falta de salgado pronto: aviso na venda e o que a produção precisa fazer -----
+// quantas unidades prontas ainda estão nos lotes (o que já venceu não conta)
+function disponivelReceita(id) {
+  const hoje = dataISO(Date.now());
+  return extra.lote.filter(l => l.receita === id && l.resta > 0 && !(l.validade < hoje)).reduce((s, l) => s + l.resta, 0);
+}
+// quantas unidades prontas uma lista de itens precisa, por salgado
+function precisaProntos(itens) {
+  const m = new Map();
+  itens.forEach(i => (composicao(i.nome) || []).filter(x => x.id.startsWith('rec_'))
+    .forEach(x => m.set(x.id, (m.get(x.id) || 0) + x.qtd * i.qtd)));
+  return m;
+}
+// o que falta no estoque para esta lista (em unidades)
+function faltaProntos(itens) {
+  return [...precisaProntos(itens)].map(([id, n]) => ({ id, nome: achar(id)?.nome || id, falta: Math.ceil(n - disponivelReceita(id) - 1e-9) }))
+    .filter(x => x.falta > 0);
+}
+// aviso em vermelho na hora de lançar a venda (só depois que a cozinha começou a lançar lotes)
+function avisoFaltaHtml(itens) {
+  if (!controlaEstoque() || !itens.length) return '';
+  const falta = faltaProntos(itens);
+  if (!falta.length) return '';
+  return `<div class="alerta" role="alert"><b>Estoque baixo:</b> ${falta.map(x => `faltam ${x.falta} de ${esc(x.nome)}`).join(' · ')}.
+    A venda pode ser salva mesmo assim; a produção vai receber a lista.</div>`;
+}
+// o que a produção precisa fazer agora: pedidos ainda não entregues menos o que já está pronto
+function produzirAgora() {
+  const abertos = state.orders.filter(o => !o.entregue);
+  return faltaProntos(abertos.flatMap(o => o.itens)).map(x => ({ ...x, bandejas: x.id.startsWith('rec_ris') ? Math.ceil(x.falta / 10) : null }));
 }
 
 // Baixa automática: tira os salgados prontos dos lotes (o que vence antes sai primeiro).
