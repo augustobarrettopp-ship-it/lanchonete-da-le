@@ -506,7 +506,7 @@ const INSUMOS = [
   ['tomate','Tomate','g',17.99], ['cebola','Cebola','g',10.99], ['carne','Carne moída','g',35],
   ['farinha','Farinha de trigo','g',3.98], ['margarina','Margarina 80%','g',19],
   ['caldo','Caldo de galinha (tablete)','un',7 / 6], ['salg','Sal','g',6], ['acafraog','Açafrão','g',100],
-  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','BDJ pastéis (congelados)','un',0.3], ['filme','Insulfilme (metro)','un',0.05], ['bdj_frita','Bandeja frita (com tampa)','un',0.6], ['bdj_minipizza','Bandeja de mini pizza','un',0]
+  ['alho','Alho','g',26.98], ['coloral','Coloral','g',40], ['agua','Água','ml',0], ['oleo','Óleo','ml',8], ['empanar','Farinha de empanar','g',10], ['embalagem','BDJ pastéis (congelados)','un',0.3], ['filme','Insulfilme (metro)','un',0.041], ['etiqueta','Etiqueta de validade','un',0.025], ['bdj_frita','Bandeja frita (com tampa)','un',0.6], ['bdj_minipizza','Bandeja de mini pizza','un',0]
 ].map(([id, nome, un, preco]) => ({ id: 'ins_' + id, nome, un, preco }));
 const rec = (id, nome, rende, un, itens, produto = '') => ({ id: 'rec_' + id, nome, rende, un, produto,
   itens: itens.map(([ref, qtd]) => ({ ref, qtd })) });
@@ -516,7 +516,7 @@ const RECEITAS = [
   rec('rcarne', 'Recheio de carne', 0, 'g', [['ins_carne',1000],['ins_cebola',300],['ins_tomate',275],['ins_alho',0],['ins_salg',0],['ins_coloral',0]]),
   rec('rpizza', 'Recheio de pizza', 1020, 'g', [['ins_mussarela',515],['ins_presunto',500]]),
   ...['frango', 'carne', 'pizza'].map(sabor => rec('ris' + sabor, 'Risoles de ' + sabor, 1, 'un',
-    [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1], ['ins_filme', 0.1]]))
+    [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1], ['ins_filme', 0.87], ['ins_etiqueta', 0.1]]))
 ];
 
 const extra = { insumo: [], receita: [], mov: [], lote: [], config: [] };
@@ -1807,7 +1807,7 @@ function darBaixa(itens) {
   if (tampa > 0) gravar('mov', { id: novoId('mov'), ins: 'ins_embalagem', qtd: tampa, valor: 0, data: hoje });
   itens.forEach(i => {
     usar('ins_bdj_frita', Math.ceil((composicao(i.nome) || []).filter(x => x.id === 'ins_bdj_frita').reduce((t, x) => t + x.qtd * i.qtd, 0)));
-    if (/mini ?pizza|fogaca/.test(norm(i.nome))) usar('ins_bdj_minipizza', i.qtd);
+    if (/mini ?pizza|fogaca/.test(norm(i.nome))) { usar('ins_bdj_minipizza', i.qtd); usar('ins_filme', 9.4 * i.qtd); usar('ins_etiqueta', i.qtd); }
   });
   usadas.forEach((q, id) => {
     const usa = Math.min(q, Math.max(0, emEstoque(id)));
