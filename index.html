@@ -1437,9 +1437,34 @@ function perguntaForma() {
   const t = norm(r);
   return /^(2|pix)/.test(t) ? 'pix' : /^(3|cart)/.test(t) ? 'cartao' : 'dinheiro';
 }
+// Pagamentos: cada um guarda quanto entrou, a forma e a data (pode ser parcial; o resto fica em aberto)
+function pagamentosDe(o) {
+  if (o.pagamentos) return o.pagamentos;
+  return o.status === 'pago' && o.pagoEm ? [{ valor: totalPedido(o), forma: o.forma, em: o.pagoEm }] : [];
+}
+const jaRecebido = o => pagamentosDe(o).reduce((t, p) => t + p.valor, 0);
+const falta = o => Math.max(0, Math.round((totalPedido(o) - jaRecebido(o)) * 100) / 100);
+const emAberto = lista => lista.reduce((t, o) => t + falta(o), 0);
+const recebidoDe = lista => lista.reduce((t, o) => t + jaRecebido(o), 0);
+function lancarPagamento(o, valor, forma, via) {
+  const lista = pagamentosDe(o).slice();
+  if (valor > 0) lista.push({ valor, forma, em: Date.now() });
+  o.pagamentos = lista;
+  o.forma = forma; o.via = via;
+  if (falta(o) <= 0) { o.status = 'pago'; o.pagoEm = Date.now(); }
+  gravarPedido(o);
+}
+// Quanto entrou agora (se não for o total, o resto continua em aberto)
+function perguntaValor(max) {
+  const r = prompt(`Quanto recebeu agora? Em aberto: ${fmt(max)}. Se pagou tudo, deixe o valor inteiro.`, max.toFixed(2).replace('.', ','));
+  if (r === null) return null;
+  const v = Math.round(Math.min(parsePreco(r), max) * 100) / 100;
+  if (!(v > 0)) { alert('Valor inválido.'); return null; }
+  return v;
+}
 function formasTexto(lista) {
   const f = { dinheiro: 0, pix: 0, cartao: 0, sem: 0 };
-  lista.forEach(o => { const v = totalPedido(o); if (f[o.forma] !== undefined) f[o.forma] += v; else f.sem += v; });
+  lista.forEach(o => pagamentosDe(o).forEach(p => { if (f[p.forma] !== undefined) f[p.forma] += p.valor; else f.sem += p.valor; }));
   return `dinheiro ${fmt(f.dinheiro)} · Pix ${fmt(f.pix)} · cartão ${fmt(f.cartao)}` + (f.sem ? ` · sem forma ${fmt(f.sem)}` : '');
 }
 // Perda: motivo escolhido por número
@@ -1665,11 +1690,12 @@ function togglePago(id) {
   const o = state.orders.find(x => x.id === id);
   if (!o) return;
   if (o.status === 'pendente') {
+    const valor = perguntaValor(falta(o));
+    if (valor === null) return;
     const forma = perguntaForma();
     if (forma === null) return;
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'manual'; o.forma = forma;
-  } else { o.status = 'pendente'; o.pagoEm = null; o.via = null; o.forma = null; }
-  gravarPedido(o);
+    lancarPagamento(o, valor, forma, 'manual');
+  } else { o.status = 'pendente'; o.pagoEm = null; o.via = null; o.forma = null; o.pagamentos = null; gravarPedido(o); }
 }
 
 // Baixa automática: tira os salgados prontos dos lotes (o que vence antes sai primeiro).
@@ -1824,7 +1850,7 @@ function renderSemana() {
   const pedidos = state.orders.filter(o => o.criado >= ini.getTime() && o.criado < fim.getTime());
   document.getElementById('semResumo').innerHTML = `
     <div class="resumo"><b>${fmt(soma(pedidos))}</b>
-    <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(soma(pedidos.filter(o => o.status === 'pago')))} · a receber ${fmt(soma(pedidos.filter(o => o.status === 'pendente')))}</div><div class="muted">Recebido por forma: ${formasTexto(pedidos.filter(o => o.status === 'pago'))}</div></div>`;
+    <div class="muted">${qtdPedidos(pedidos.length)} · recebido ${fmt(recebidoDe(pedidos))} · a receber ${fmt(emAberto(pedidos.filter(o => o.status === 'pendente')))}</div><div class="muted">Recebido por forma: ${formasTexto(pedidos)}</div></div>`;
 
   document.getElementById('semPrazos').innerHTML = telaPrazos(pedidos);
 
@@ -1879,22 +1905,21 @@ function processarPagamento() {
   const nomeBanco = n ? norm(n[1]) : '';
 
   const pendentes = state.orders.filter(o => o.status === 'pendente');
-  const mesmoValor = pendentes.filter(o => Math.abs(totalPedido(o) - valor) < 0.005);
+  const mesmoValor = pendentes.filter(o => Math.abs(falta(o) - valor) < 0.005);
   const palavras = t => norm(t).split(/\s+/);
   const contem = (a, b) => palavras(b).every(p => palavras(a).includes(p));
   const candidatos = mesmoValor.filter(o => nomeBanco && (contem(o.nome, nomeBanco) || contem(nomeBanco, o.nome)));
 
   if (candidatos.length === 1) {
     const o = candidatos[0];
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco'; o.forma = 'pix';
+    lancarPagamento(o, falta(o), 'pix', 'banco');
     document.getElementById('bankInput').value = '';
-    gravarPedido(o);
     return mostra(box, `Pagamento de ${fmt(valor)} de ${o.nome} registrado como PAGO.`, true);
   }
   if (candidatos.length > 1) return mostra(box, 'Mais de um pedido pendente com esse nome e valor. Marque manualmente na lista abaixo.', false);
   // Pix no valor da dívida inteira (vários pedidos da mesma pessoa)
   const dividas = [...agrupar(pendentes).values()].filter(l => l.length > 1 && nomeBanco &&
-    Math.abs(soma(l) - valor) < 0.005 && (contem(l[0].nome, nomeBanco) || contem(nomeBanco, l[0].nome)));
+    Math.abs(emAberto(l) - valor) < 0.005 && (contem(l[0].nome, nomeBanco) || contem(nomeBanco, l[0].nome)));
   if (dividas.length === 1) {
     document.getElementById('bankInput').value = '';
     quitar(dividas[0], 'banco');
@@ -1902,9 +1927,8 @@ function processarPagamento() {
   }
   if (mesmoValor.length === 1 && !nomeBanco) {
     const o = mesmoValor[0];
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = 'banco'; o.forma = 'pix';
+    lancarPagamento(o, falta(o), 'pix', 'banco');
     document.getElementById('bankInput').value = '';
-    gravarPedido(o);
     return mostra(box, `Valor de ${fmt(valor)} bateu com o pedido de ${o.nome}. Registrado como PAGO.`, true);
   }
   const sug = pendentes.map(o => `• ${o.nome} – ${fmt(totalPedido(o))}`).join('\n') || 'Nenhum pedido pendente.';
@@ -1974,7 +1998,7 @@ const cartao = o => `
 const contasAbertas = new Set();
 function renderAtrasos(devidos) {
   const hoje = dataISO(Date.now());
-  const linhas = [...agrupar(devidos)].map(([, l]) => ({ nome: l[0].nome, valor: soma(l), dias: diasEntre(dataISO(Math.min(...l.map(o => o.criado))), hoje) }))
+  const linhas = [...agrupar(devidos)].map(([, l]) => ({ nome: l[0].nome, valor: emAberto(l), dias: diasEntre(dataISO(Math.min(...l.map(o => o.criado))), hoje) }))
     .filter(x => x.dias >= 1).sort((a, b) => b.dias - a.dias);
   const faixas = [['Até 7 dias', 1, 7], ['8 a 30 dias', 8, 30], ['Mais de 30 dias', 31, 1e9]];
   document.getElementById('atrasos').innerHTML = faixas.map(([t, a, b]) => {
@@ -2000,10 +2024,10 @@ function fechamentoMes(mes) {
   const desp = desperdicioEntre(ini, fim);
   const vendas = soma(pedidos);
   const lucro = n.vendaComReceita - n.custo - gastos - desp;
-  const pagos = state.orders.filter(o => o.status === 'pago' && o.pagoEm && dataISO(o.pagoEm).startsWith(mes));
+  const pgs = state.orders.flatMap(o => pagamentosDe(o).filter(p => dataISO(p.em).startsWith(mes)));
   const formas = { dinheiro: 0, pix: 0, cartao: 0, sem: 0 };
-  pagos.forEach(o => { const v = totalPedido(o); if (formas[o.forma] !== undefined) formas[o.forma] += v; else formas.sem += v; });
-  const aReceber = soma(pedidos.filter(o => o.status === 'pendente'));
+  pgs.forEach(p => { if (formas[p.forma] !== undefined) formas[p.forma] += p.valor; else formas.sem += p.valor; });
+  const aReceber = emAberto(pedidos.filter(o => o.status === 'pendente'));
   // semanas (segunda a domingo), recortadas ao mês
   const semanas = [];
   for (let d = segunda(ini); d < fim; d = somaDias(d, 7)) {
@@ -2035,7 +2059,7 @@ function fechamentoMes(mes) {
     porProduto[nome] = (porProduto[nome] || 0) + valorPerda(m);
   });
   const comprado = compras.reduce((t, m) => t + m.valor, 0);
-  return { mes, vendas, custo: n.custo, vendaComReceita: n.vendaComReceita, gastos, desp, lucro, formas, pagos: soma(pagos), aReceber,
+  return { mes, vendas, custo: n.custo, vendaComReceita: n.vendaComReceita, gastos, desp, lucro, formas, pagos: pgs.reduce((t, p) => t + p.valor, 0), aReceber,
     semanas, comprado, porItem, porForn, porMotivo, porProduto, perdasMes };
 }
 
@@ -2159,11 +2183,11 @@ function renderContas() {
   renderAtrasos(devidos);
   const pagos = state.orders.filter(o => o.status === 'pago');
   document.getElementById('ctTotais').innerHTML = `
-    <div class="stat">A receber<b>${fmt(soma(devidos))}</b><small>${agrupar(devidos).size} devendo</small></div>
-    <div class="stat">Já recebido<b>${fmt(soma(pagos))}</b></div>`;
+    <div class="stat">A receber<b>${fmt(emAberto(devidos))}</b><small>${agrupar(devidos).size} devendo</small></div>
+    <div class="stat">Já recebido<b>${fmt(recebidoDe(state.orders))}</b></div>`;
 
   const busca = norm(document.getElementById('ctBusca').value);
-  const divida = l => soma(l.filter(o => o.status === 'pendente'));
+  const divida = l => emAberto(l);
   const ordem = document.getElementById('ctOrdem')?.value || 'divida';
   const pagosDe = l => l.filter(o => o.status === 'pago').length;
   const maisRecente = l => Math.max(...l.map(o => o.criado));
@@ -2263,7 +2287,7 @@ function porCliente(pedidos) {
     <div class="cliente">
       <div class="order-head">
         <span class="order-name">${esc(l[0].nome)}</span>
-        <span class="total">Deve ${fmt(soma(l))}</span>
+        <span class="total">Deve ${fmt(emAberto(l))}</span>
       </div>
       <div class="actions"><button class="small green" data-k="${esc(k)}" onclick="receberTudo(this.dataset.k)">Receber tudo</button></div>
       <details ${abertos.has(k) ? 'open' : ''} data-k="${esc(k)}" ontoggle="this.open ? abertos.add(this.dataset.k) : abertos.delete(this.dataset.k)">
@@ -2274,18 +2298,26 @@ function porCliente(pedidos) {
 }
 
 function quitar(pedidos, via, forma) {
-  pedidos.forEach(o => {
-    o.status = 'pago'; o.pagoEm = Date.now(); o.via = via; o.forma = forma || (via === 'banco' ? 'pix' : null);
-    gravarPedido(o);
-  });
+  pedidos.forEach(o => lancarPagamento(o, falta(o), forma || (via === 'banco' ? 'pix' : null), via));
   render();
 }
 
 function receberTudo(k) {
-  const l = state.orders.filter(o => o.status === 'pendente' && chaveCliente(o.nome) === k);
-  if (!l.length || !confirm(`Marcar ${qtdPedidos(l.length)} de ${l[0].nome} como pago? Total: ${fmt(soma(l))}`)) return;
+  const l = state.orders.filter(o => o.status === 'pendente' && chaveCliente(o.nome) === k).sort((a, b) => a.criado - b.criado);
+  if (!l.length) return;
+  const valor = perguntaValor(emAberto(l));
+  if (valor === null) return;
   const forma = perguntaForma();
-  if (forma !== null) quitar(l, 'manual', forma);
+  if (forma === null) return;
+  // o que entrou paga primeiro os pedidos mais antigos
+  let sobra = valor;
+  l.forEach(o => {
+    if (sobra <= 0) return;
+    const v = Math.min(sobra, falta(o));
+    lancarPagamento(o, v, forma, 'manual');
+    sobra = Math.round((sobra - v) * 100) / 100;
+  });
+  render();
 }
 
 function renderMenu() {
