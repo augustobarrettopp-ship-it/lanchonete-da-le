@@ -913,10 +913,34 @@ function curvaLucro(r, c) {
       <text x="308" y="150" text-anchor="end">${r.rende} un</text></svg>
     <p>${meio === null ? '<b class="neg">Com esse preço a receita não se paga.</b>' : `A partir da <b>${empate}ª unidade</b> vendida, é lucro.`}</p>`;
 }
+// Adiciona a sugestão nas receitas (com os mesmos ingredientes). Ingrediente que não existe ainda entra com preço 0, para você informar depois.
+function adicionarSugestao(id) {
+  const r = SUGESTOES.find(x => x.id === id);
+  if (!r) return;
+  const rid = 'sug_' + r.id;
+  if (receitas().some(x => x.id === rid)) return alert('Já está nas receitas: ' + r.nome + '.');
+  const itens = r.ing.map(([de, k, q]) => {
+    if (de === 'e') {
+      const [nome, vale, un] = MEDIDAS_EXTRA[k];
+      const un2 = un === 'g' || un === 'ml' ? un : 'un', ref = 'ins_' + k;
+      if (!achar(ref)) gravar('insumo', { id: ref, nome, un: un2, preco: 0 });
+      return { ref, qtd: q * vale };
+    }
+    const ref = 'ins_' + k, i = achar(ref);
+    if (!i) gravar('insumo', { id: ref, nome: k, un: 'g', preco: 0 });
+    const peso = (i?.un || 'g') === 'g' || (i?.un || 'g') === 'ml';
+    return { ref, qtd: peso ? q * 1000 : q };
+  });
+  gravar('receita', { id: rid, nome: r.nome, rende: r.rende, un: 'un', produto: '', itens });
+  alert('Receita incluída: ' + r.nome + '. Ingredientes novos estão com preço 0 até você informar.');
+}
+
 function cartaoSugestao(r, peso, margem, aberto) {
   const c = contaSugestao(r, peso, margem), pct = v => Math.round(v * 100) + '%';
   const linha = (nome, valor, qtd) => `<div class="lanc"><span>${nome}${qtd ? `<br><small class="muted">${qtd}</small>` : ''}</span><b>${fmt(valor)}</b></div>`;
+  const jaTem = receitas().some(x => x.id === 'sug_' + r.id);
   return `<details class="card rec" id="rec_${r.id}" ${aberto ? 'open' : ''}><summary>${r.nome} · <b class="${c.lucro < 0 ? 'neg' : 'ok'}">${pct(c.margemLucro)}</b></summary>
+    <div class="actions"><button type="button" class="small ${jaTem ? 'secondary' : 'green'}" ${jaTem ? 'disabled' : ''} onclick="adicionarSugestao('${r.id}')">${jaTem ? 'Já nas receitas' : 'Adicionar receita'}</button></div>
     <div class="lanc"><span>Custo por unidade</span><b>${fmt(c.custo)}</b></div>
     <div class="lanc"><span>Preço de venda</span><input inputmode="decimal" value="${c.preco.toFixed(2).replace('.', ',')}" onchange="mudarSug('venda_${r.id}', this.value)"></div>
     <div class="lanc"><span>Lucro por unidade</span><b>${fmt(c.lucro)}</b></div>
