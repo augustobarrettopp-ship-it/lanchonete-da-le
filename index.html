@@ -516,7 +516,7 @@ const RECEITAS = [
   rec('rcarne', 'Recheio de carne', 0, 'g', [['ins_carne',1000],['ins_cebola',300],['ins_tomate',275],['ins_alho',0],['ins_salg',0],['ins_coloral',0]]),
   rec('rpizza', 'Recheio de pizza', 1020, 'g', [['ins_mussarela',515],['ins_presunto',500]]),
   ...['frango', 'carne', 'pizza'].map(sabor => rec('ris' + sabor, 'Risoles de ' + sabor, 1, 'un',
-    [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1]]))
+    [['rec_massa', 35], ['rec_r' + sabor, 15], ['ins_empanar', 1000 / 190], ['ins_embalagem', 0.1], ['ins_filme', 0.1]]))
 ];
 
 const extra = { insumo: [], receita: [], mov: [], lote: [], config: [] };
@@ -526,7 +526,7 @@ const INVISIVEIS = [['sabao', 'Sabão e detergente', 15], ['bucha', 'Bucha e bom
 const invisivel = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? INVISIVEIS.find(x => x[0] === id)[2];
 const totalInvisivel = () => INVISIVEIS.reduce((s, [id]) => s + invisivel(id), 0);
 // Custos por bandeja. Energia: fritadeira de 3000 W, 10 min, R$ 1,10 o kWh (estimativa)
-const POR_BANDEJA = [['fritura', 'Energia para fritar 1 bandeja', 0.55], ['insulfilme', 'Insulfilme por bandeja', 0.05]];
+const POR_BANDEJA = [['fritura', 'Energia para fritar 1 bandeja', 0.55]];
 const porBandeja = id => extra.config.find(c => c.id === 'invisiveis')?.valores?.[id] ?? POR_BANDEJA.find(x => x[0] === id)[2];
 function mudarInvisivel(id, v) {
   const valores = Object.fromEntries([...INVISIVEIS.map(([k]) => [k, invisivel(k)]), ...POR_BANDEJA.map(([k]) => [k, porBandeja(k)])]);
@@ -1114,7 +1114,7 @@ function necessidade(pedidos, usaLotes) {
       const bandejas = unidades / 10 * i.qtd;
       const frita = partes.some(x => x.id === 'ins_oleo') ? bandejas * porBandeja('fritura') : 0;
       energia += frita;
-      custo += frita + bandejas * porBandeja('insulfilme');
+      custo += frita;
       parcial.forEach((q, id) => { const x = achar(id); if (x) custo += q / fator(x.un) * x.preco; });
     }
   }));
