@@ -203,13 +203,6 @@
   </section>
 
   <section>
-    <details class="card" id="fechBox">
-    <summary>Fechamento de hoje</summary>
-    <div id="fechHoje"></div>
-    </details>
-  </section>
-
-  <section>
     <details id="formBox">
     <summary id="formTitulo">+ Novo pedido</summary>
     <input id="quickInput" placeholder="Nome do cliente" autocomplete="off" oninput="sugerirNomes()" />
@@ -305,6 +298,9 @@
   </details>
   <button type="button" onclick="baixarPlanilha()">Baixar planilha de custos</button>
   <button type="button" class="secondary" onclick="baixarCopia()">Baixar cópia dos dados</button>
+  <section>
+    <div id="fechMes"></div>
+  </section>
   </div>
 
   <div class="tela" id="tela-estoque" hidden>
@@ -1945,7 +1941,7 @@ function render() {
   document.getElementById('rsDetalhe').textContent = resumo[2];
   renderSemana();
   renderContas();
-  renderFechamento();
+  renderFechMes();
   renderPerda();
   renderCustos();
   renderEstoque();
@@ -1985,6 +1981,122 @@ function renderAtrasos(devidos) {
     const g = linhas.filter(x => x.dias >= a && x.dias <= b);
     return `<div class="lanc"><span><b>${t}</b><br><small class="muted">${g.map(x => esc(x.nome) + ' (' + x.dias + ' dias)').join(', ') || 'ninguém'}</small></span><b>${g.length ? fmt(g.reduce((s, x) => s + x.valor, 0)) : '—'}</b></div>`;
   }).join('') + '<p class="muted">Conta a partir da data do pedido, para quem ainda deve.</p>';
+}
+
+// ----- fechamento do mês (semanas, margens, desperdício e para onde foi o dinheiro) -----
+let mesFech = null;
+const diasDoMes = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+function mudarMesFech(d) {
+  const t = new Date(+mesFech.slice(0, 4), +mesFech.slice(5, 7) - 1 + d, 1);
+  mesFech = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0');
+  renderFechMes();
+}
+// tudo o que aconteceu no mês: vendas, margens por semana, gastos, desperdício e compras
+function fechamentoMes(mes) {
+  const ini = mes + '-01', dias = diasDoMes(mes), fim = somaDias(ini, dias);
+  const pedidos = state.orders.filter(o => dataISO(o.criado).startsWith(mes));
+  const n = necessidade(pedidos, false);
+  const gastos = Math.max(0, totalInvisivel() - Math.min(n.energia, invisivel('energia')));
+  const desp = desperdicioEntre(ini, fim);
+  const vendas = soma(pedidos);
+  const lucro = n.vendaComReceita - n.custo - gastos - desp;
+  const pagos = state.orders.filter(o => o.status === 'pago' && o.pagoEm && dataISO(o.pagoEm).startsWith(mes));
+  const formas = { dinheiro: 0, pix: 0, cartao: 0, sem: 0 };
+  pagos.forEach(o => { const v = totalPedido(o); if (formas[o.forma] !== undefined) formas[o.forma] += v; else formas.sem += v; });
+  const aReceber = soma(pedidos.filter(o => o.status === 'pendente'));
+  // semanas (segunda a domingo), recortadas ao mês
+  const semanas = [];
+  for (let d = segunda(ini); d < fim; d = somaDias(d, 7)) {
+    const a = d < ini ? ini : d, sf = somaDias(d, 7), b = sf > fim ? fim : sf;
+    const peds = pedidos.filter(o => { const x = dataISO(o.criado); return x >= a && x < b; });
+    const nw = necessidade(peds, false);
+    const g = gastos * diasEntre(a, b) / dias;
+    const dw = desperdicioEntre(a, b);
+    const prod = extra.lote.filter(l => l.un === 'un' && l.data >= a && l.data < b).reduce((t, l) => t + l.qtd, 0);
+    const perd = extra.mov.filter(m => m.perda && !m.ins && m.un === 'un' && m.data >= a && m.data < b).reduce((t, m) => t + (m.quantidade || 0), 0);
+    if (!peds.length && !dw && !prod) continue;
+    semanas.push({ a, u: somaDias(b, -1), vendas: soma(peds), custo: nw.custo, gastos: g, desp: dw, prod, perd,
+      taxa: prod ? perd / prod : null, lucro: nw.vendaComReceita - nw.custo - g - dw });
+  }
+  // para onde foi o dinheiro
+  const compras = extra.mov.filter(m => m.valor > 0 && m.data.startsWith(mes));
+  const porItem = {}, porForn = {};
+  compras.forEach(m => {
+    const nome = m.ins ? achar(m.ins)?.nome || '?' : 'Outros itens da nota';
+    porItem[nome] = (porItem[nome] || 0) + m.valor;
+    const f = m.fornecedor || 'sem fornecedor';
+    porForn[f] = (porForn[f] || 0) + m.valor;
+  });
+  const perdasMes = extra.mov.filter(m => m.perda && m.data.startsWith(mes));
+  const porMotivo = {}, porProduto = {};
+  perdasMes.forEach(m => {
+    const k = m.motivo || 'sem motivo'; porMotivo[k] = (porMotivo[k] || 0) + valorPerda(m);
+    const nome = m.ins ? achar(m.ins)?.nome || '?' : (m.nome || '?');
+    porProduto[nome] = (porProduto[nome] || 0) + valorPerda(m);
+  });
+  const comprado = compras.reduce((t, m) => t + m.valor, 0);
+  return { mes, vendas, custo: n.custo, vendaComReceita: n.vendaComReceita, gastos, desp, lucro, formas, pagos: soma(pagos), aReceber,
+    semanas, comprado, porItem, porForn, porMotivo, porProduto, perdasMes };
+}
+
+function renderFechMes() {
+  const el = document.getElementById('fechMes');
+  if (!el) return;
+  if (!mesFech) mesFech = dataISO(Date.now()).slice(0, 7);
+  const f = fechamentoMes(mesFech);
+  const nome = new Date(+mesFech.slice(0, 4), +mesFech.slice(5, 7) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const pct = v => v === null ? '—' : (Math.round(v * 1000) / 10).toLocaleString('pt-BR') + '%';
+  el.innerHTML = `<h2>Fechamento do mês</h2>
+    <div class="semana-nav"><button class="secondary" aria-label="Mês anterior" onclick="mudarMesFech(-1)">‹</button>
+      <b style="text-transform:capitalize">${nome}</b>
+      <button class="secondary" aria-label="Próximo mês" onclick="mudarMesFech(1)">›</button></div>
+    <div class="resumo"><b class="${f.lucro < 0 ? 'neg' : 'ok'}">${fmt(f.lucro)}</b><div class="muted">lucro do mês (mão de obra da produção)</div></div>
+    <div class="lanc"><span>Vendido</span><b>${fmt(f.vendas)}</b></div>
+    <div class="lanc"><span>Recebido no mês</span><b>${fmt(f.pagos)}</b></div>
+    <div class="lanc"><span>Ainda a receber</span><b>${fmt(f.aReceber)}</b></div>
+    <div class="lanc"><span>Matéria-prima comprada</span><b>${fmt(f.comprado)}</b></div>
+    <div class="lanc"><span>Desperdício</span><b class="neg">${fmt(f.desp)}</b></div>
+    <h2>Semanas</h2>
+    ${f.semanas.map(w => `<div class="lanc"><span>${dataBR(w.a)} a ${dataBR(w.u)}<br><small class="muted">vendido ${fmt(w.vendas)} · perda ${pct(w.taxa)} (${w.perd} de ${w.prod} un)</small></span>
+      <b class="${w.lucro < 0 ? 'neg' : ''}">${fmt(w.lucro)}<br><small>desperdício ${fmt(w.desp)}</small></b></div>`).join('') || '<div class="empty">Nenhuma venda ou perda no mês.</div>'}
+    <button type="button" style="width:100%;margin-top:10px" onclick="baixarFechamentoMes()">Baixar fechamento de ${nome} (Word)</button>
+    <p class="muted">Abre no Word. Pode baixar a qualquer momento; o mês fecha quando você parar de lançar nele.</p>`;
+}
+
+// gera o documento do mês em formato que o Word abre
+function baixarFechamentoMes() {
+  const f = fechamentoMes(mesFech);
+  const linhas = (lista, cab) => `<table><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr>${lista.map(l => `<tr>${l.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  const tab = obj => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => [esc(k), fmt(v)]);
+  const pct = v => v === null ? '—' : (Math.round(v * 1000) / 10).toLocaleString('pt-BR') + '%';
+  const titulo = `Fechamento ${mesFech.slice(5, 7)}/${mesFech.slice(0, 4)} · Lanches da Le`;
+  const corpo = `<h1>${titulo}</h1>
+    <h2>Resumo</h2>
+    ${linhas([
+      ['Vendido', fmt(f.vendas)], ['Recebido no mês', fmt(f.pagos)], ['  dinheiro', fmt(f.formas.dinheiro)], ['  Pix', fmt(f.formas.pix)], ['  cartão', fmt(f.formas.cartao)],
+      ['Ainda a receber', fmt(f.aReceber)], ['Custo dos ingredientes vendidos', fmt(f.custo)], ['Gastos invisíveis (sabão, bucha, energia)', fmt(f.gastos)],
+      ['Desperdício', fmt(f.desp)], ['Matéria-prima comprada', fmt(f.comprado)], ['<b>Lucro do mês (mão de obra)</b>', '<b>' + fmt(f.lucro) + '</b>']
+    ], ['Item', 'Valor'])}
+    <h2>Semanas</h2>
+    ${linhas(f.semanas.map(w => [dataBR(w.a) + ' a ' + dataBR(w.u), fmt(w.vendas), fmt(w.custo), fmt(w.gastos), fmt(w.desp), pct(w.taxa), fmt(w.lucro)]),
+      ['Semana', 'Vendido', 'Ingredientes', 'Gastos', 'Desperdício', 'Margem de perda', 'Lucro'])}
+    <h2>Para onde foi o dinheiro</h2>
+    <h3>Matéria-prima comprada por item</h3>${linhas(tab(f.porItem), ['Item', 'Valor'])}
+    <h3>Compras por fornecedor</h3>${linhas(tab(f.porForn), ['Fornecedor', 'Valor'])}
+    <h3>Desperdício por motivo</h3>${linhas(tab(f.porMotivo), ['Motivo', 'Valor'])}
+    <h3>Desperdício por produto</h3>${linhas(tab(f.porProduto), ['Produto', 'Valor'])}
+    <h2>Lançamentos de desperdício</h2>
+    ${linhas(f.perdasMes.sort((a, b) => a.data.localeCompare(b.data)).map(m => [dataBR(m.data), esc(m.nome || achar(m.ins)?.nome || '?'),
+      m.ins ? qtdTexto(Math.abs(m.qtd), achar(m.ins)?.un || 'un') : numero(m.quantidade) + ' ' + m.un, esc(m.motivo || ''), esc(m.obs || ''), fmt(valorPerda(m))]),
+      ['Data', 'Item', 'Quantidade', 'Motivo', 'Observação', 'Valor'])}`;
+  const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="utf-8"><title>${titulo}</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%;margin-bottom:12pt}td,th{border:1px solid #888;padding:4px;text-align:left}th{background:#eee}</style>
+    </head><body>${corpo}</body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + doc], { type: 'application/msword' }));
+  a.download = 'fechamento-lanches-da-le-' + mesFech + '.doc';
+  a.click();
 }
 
 // Desperdício: margem de perda por semana e por produto, motivos e o que mais perdeu
@@ -2031,33 +2143,6 @@ function renderPerda() {
       <p class="muted">Essa taxa já entra no custo do salgado: a receita passa a produzir mais para cobrir a perda real.</p></section>
     <section><h2>Motivos (mês)</h2>${Object.entries(motivos).sort((a, b) => b[1].v - a[1].v).map(([k, x]) => `<div class="lanc"><span>${esc(k)}<br><small class="muted">${x.n} lançamento(s)</small></span><b>${fmt(x.v)}</b></div>`).join('') || '<div class="empty">Nenhum no mês.</div>'}</section>
     <section><h2>Matéria-prima perdida (mês)</h2>${Object.entries(insumos).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="lanc"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('') || '<div class="empty">Nenhuma no mês.</div>'}</section>`;
-}
-
-let caixaContado = '';
-// Dinheiro recebido hoje, pelas vendas pagas hoje
-function fechamentoHoje() {
-  const hoje = dataISO(Date.now());
-  const pagos = state.orders.filter(o => o.status === 'pago' && o.pagoEm && dataISO(o.pagoEm) === hoje);
-  const dinheiro = soma(pagos.filter(o => o.forma === 'dinheiro'));
-  const perdas = extra.mov.filter(m => m.perda && m.data === hoje);
-  return { pagos, dinheiro, perdas };
-}
-function difTexto() {
-  const { dinheiro } = fechamentoHoje();
-  if (!caixaContado.trim()) return `Dinheiro esperado no caixa: ${fmt(dinheiro)}`;
-  const dif = parsePreco(caixaContado) - dinheiro;
-  return (Math.abs(dif) < 0.005 ? 'Confere' : dif > 0 ? 'Sobra ' + fmt(dif) : 'Falta ' + fmt(-dif)) + ` (esperado ${fmt(dinheiro)})`;
-}
-function atualizaDif() { document.getElementById('fechDif').textContent = difTexto(); }
-function renderFechamento() {
-  const el = document.getElementById('fechHoje');
-  if (!el || el.contains(document.activeElement) && document.activeElement.id === 'fechCaixa') return;
-  const { pagos, perdas } = fechamentoHoje();
-  el.innerHTML = `<div class="lanc"><span>Recebido hoje</span><b>${fmt(soma(pagos))}</b></div>
-    <p class="muted">${formasTexto(pagos)}</p>
-    <div class="lanc"><span>Perdas lançadas hoje</span><b>${perdas.length ? fmt(perdas.reduce((s, m) => s + valorPerda(m), 0)) : 'nenhuma'}</b></div>
-    <label>Dinheiro contado no caixa<input id="fechCaixa" inputmode="decimal" value="${esc(caixaContado)}" oninput="caixaContado = this.value; atualizaDif()"></label>
-    <p id="fechDif" class="muted">${difTexto()}</p>`;
 }
 
 // Perfil do cliente: quantas vezes pagou, quanto compra e com que frequência
