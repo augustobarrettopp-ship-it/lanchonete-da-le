@@ -1802,7 +1802,10 @@ function darBaixa(itens) {
     if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) tampa += i.qtd; else congel += i.qtd;
   });
   // sacola: 2 com tampa, 4 congeladas e 3 mini pizza por sacola; mínimo de 1 por pedido
-  usar('ins_nota_sacola', itens.length ? Math.max(1, Math.ceil(tampa / 2) + Math.ceil(congel / 4) + Math.ceil(mini / 3)) : 0);
+  // cada sacola usada leva 1 etiqueta do pedido; perda de 1% em sacolas (rasgam) e etiquetas (erro ao escrever)
+  const sacolas = itens.length ? Math.max(1, Math.ceil(tampa / 2) + Math.ceil(congel / 4) + Math.ceil(mini / 3)) : 0;
+  usar('ins_nota_sacola', sacolas * 1.01);
+  usar('ins_etiqueta', sacolas * 1.01);
   // a BDJ congelada usada para fritar volta ao estoque (é lavada e reutilizada)
   if (tampa > 0) gravar('mov', { id: novoId('mov'), ins: 'ins_embalagem', qtd: tampa, valor: 0, data: hoje });
   itens.forEach(i => {
