@@ -29,5 +29,8 @@
     { "nome": "Óleo", "qtd": "3,6 L", "valor": 31.96 },
     { "nome": "Caldo de galinha (tablete)", "qtd": "12 un", "valor": 8.98 },
     { "nome": "Frango temperado", "qtd": "2 kg", "valor": 39.96 }
+  ] },
+  { "id": "2027-01-01-a", "data": "2027-01-01", "total": 5.59, "itens": [
+    { "nome": "Sacola", "qtd": "43 un", "valor": 5.59 }
   ] }
 ]
