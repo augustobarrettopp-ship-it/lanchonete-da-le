@@ -1040,6 +1040,8 @@ const gravar = (tipo, x) => col.doc(x.id).set({ ...x, tipo }).catch(falhou);
 const fator = un => un === 'g' || un === 'ml' ? 1000 : 1;
 const numero = n => (Math.round(n * 100) / 100).toLocaleString('pt-BR');
 function qtdTexto(n, un) {
+  // unidades inteiras aparecem arredondadas para baixo; a perda de 1% já foi descontada nas baixas
+  if (un === 'un') n = n < 0 ? -Math.floor(-n) : Math.floor(n);
   if ((un === 'g' || un === 'ml') && Math.abs(n) >= 1000) return numero(n / 1000) + (un === 'g' ? ' kg' : ' L');
   return numero(n) + ' ' + (un === 'colher' ? 'colher(es)' : un);
 }
@@ -1811,7 +1813,7 @@ function darBaixa(itens) {
   if (tampa > 0) gravar('mov', { id: novoId('mov'), ins: 'ins_embalagem', qtd: tampa, valor: 0, data: hoje });
   itens.forEach(i => {
     usar('ins_bdj_frita', Math.ceil((composicao(i.nome) || []).filter(x => x.id === 'ins_bdj_frita').reduce((t, x) => t + x.qtd * i.qtd, 0)));
-    if (/mini ?pizza|fogaca/.test(norm(i.nome))) { usar('ins_bdj_minipizza', i.qtd); usar('ins_filme', 9.4 * i.qtd); }
+    if (/mini ?pizza|fogaca/.test(norm(i.nome))) { usar('ins_bdj_minipizza', i.qtd); usar('ins_filme', 9.5 * i.qtd); }
   });
   usadas.forEach((q, id) => {
     const usa = Math.min(q, Math.max(0, emEstoque(id)));
