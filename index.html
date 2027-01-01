@@ -312,10 +312,6 @@
     <button class="tab" onclick="abrirTela('desperdicio', document.getElementById('navEstoque'))">Desperdício</button>
   </div>
   <div id="estBody" class="est"></div>
-  <details class="card" id="bdjBox">
-    <summary>Bandejas</summary>
-    <div id="bdjBody"></div>
-  </details>
   </div>
 
   <div class="tela" id="tela-materia" hidden>
@@ -784,6 +780,7 @@ function desenho(item) {
 const BANDEJAS = [['ins_embalagem', 'BDJ pastéis'], ['ins_bdj_frita', 'Frita (com tampa)'], ['ins_bdj_minipizza', 'Mini pizza (inclui fogaça)']];
 function renderBandejas() {
   const el = document.getElementById('bdjBody');
+  if (!el) return;
   if (el.contains?.(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const abertos = [...(el.querySelectorAll?.('details') || [])].map(d => d.open);
   el.innerHTML = BANDEJAS.map(([id, nome], k) => {
@@ -1091,7 +1088,7 @@ function composicao(nome) {
     : sabores.map(x => ({ id: 'rec_ris' + x, qtd: unidades / sabores.length }));
   if (!partes.length) return null;
   // óleo só para os fritos: 2 litros a cada 100
-  if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) partes.push({ id: 'ins_oleo', qtd: 20 * unidades }, { id: 'ins_bdj_frita', qtd: unidades / 10 });
+  if (/\bft\b|frit/.test(n) && !n.includes('sem fritar')) partes.push({ id: 'ins_oleo', qtd: 40 * unidades * 1.05 }, { id: 'ins_bdj_frita', qtd: unidades / 10 });
   return partes;
 }
 
